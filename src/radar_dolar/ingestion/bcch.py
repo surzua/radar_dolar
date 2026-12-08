@@ -11,6 +11,7 @@ desactualizados.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -396,11 +397,9 @@ def get_latest_usd_clp_with_fallback(
                 series_id=series_id,
                 timezone=timezone,
             )
-            try:
+            # En entornos de solo lectura, la app sigue mostrando el dato vivo.
+            with contextlib.suppress(OSError):
                 save_snapshot(observation, snapshot_dir=snapshot_dir)
-            except OSError:
-                # En entornos de solo lectura, la app sigue mostrando el dato vivo.
-                pass
             return FetchOutcome(
                 observation=observation,
                 mode="live",
