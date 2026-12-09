@@ -9,8 +9,10 @@ import pandas as pd
 import streamlit as st
 
 APP_DIR = Path(__file__).resolve().parent
-if str(APP_DIR) not in sys.path:
-    sys.path.insert(0, str(APP_DIR))
+SRC_DIR = APP_DIR.parent / "src"
+for _path in (SRC_DIR, APP_DIR):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
 from components.charts import build_scenario_comparison_chart  # noqa: E402
 from components.credentials import resolve_bcch_credentials  # noqa: E402

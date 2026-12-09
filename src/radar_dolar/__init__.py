@@ -3,4 +3,4 @@
 from radar_dolar.config import DEFAULT_SETTINGS, Settings
 
 __all__ = ["DEFAULT_SETTINGS", "Settings"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"
