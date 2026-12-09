@@ -258,9 +258,10 @@ def main() -> None:
             prev_hint = ""
             if not prev_rows.empty:
                 prev_row = prev_rows.iloc[-1]
+                prev_date_str = prev_row["observation_date"].strftime("%d-%m-%Y")
+                prev_val_str = format_clp(float(prev_row["value"]), decimals=2)
                 prev_hint = (
-                    f" Última observación previa: **{prev_row['observation_date'].strftime('%d-%m-%Y')}** "
-                    f"({format_clp(float(prev_row['value']), decimals=2)} CLP/USD)."
+                    f" Última observación previa: **{prev_date_str}** ({prev_val_str} CLP/USD)."
                 )
             st.info(
                 f"Sin dato publicado para **{query_date.strftime('%d-%m-%Y')}** "
@@ -311,7 +312,8 @@ def main() -> None:
             - **Reglas de validación aplicadas:** fecha única, valores estrictamente positivos y
               finitos, orden cronológico, separación de registros en cuarentena y detección de días
               hábiles (lunes a viernes) sin observación.
-            - **Resumen de la última ingesta:** `{val_meta.get("valid_rows", len(df))}` filas válidas,
+            - **Resumen de la última ingesta:**
+              `{val_meta.get("valid_rows", len(df))}` filas válidas,
               `{val_meta.get("quarantined_rows", 0)}` en cuarentena,
               `{val_meta.get("duplicate_dates_removed", 0)}` fechas duplicadas eliminadas.
             - **Lagunas / feriados bancarios en la ventana seleccionada:**

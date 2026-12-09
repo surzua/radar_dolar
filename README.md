@@ -2,12 +2,19 @@
 
 Plataforma pública, gratuita y reproducible para explorar qué variables acompañan los movimientos del tipo de cambio USD/CLP en Chile, simular escenarios de conversión y evaluar pronósticos probabilísticos con rigor metodológico.
 
-> **Estado actual:** Etapa 0 implementada (simulador condicional USD/CLP + cliente BCCh con respaldo por snapshot + tests y CI). Despliegue público pendiente de publicación en GitHub y Streamlit Community Cloud.  
-> **Hoja de ruta completa:** [docs/roadmap_radar_dolar.md](docs/roadmap_radar_dolar.md)
+- **App pública:** https://radar-dolar.streamlit.app/
+- **Estado actual:** Etapa 0 desplegada + Etapa 1 (*Radar histórico*) implementada con ingesta diaria idempotente, validaciones de calidad y exportación CSV.
+- **Hoja de ruta completa:** [docs/roadmap_radar_dolar.md](docs/roadmap_radar_dolar.md)
+- **Documentación del pipeline de datos:** [docs/pipeline_datos.md](docs/pipeline_datos.md)
 
 ## Pregunta central
 
 **¿Qué sabemos hoy sobre los posibles movimientos del dólar, y cuánto mejora esa información frente a una referencia simple?**
+
+## Qué incluye hoy la aplicación
+
+1. **Simulador de escenarios (Etapa 0 — `app/Home.py`):** conversión determinista USD → CLP bajo escenarios editables (`$1.000`, `$1.025`, `$1.050` por defecto), última tasa oficial del BCCh con respaldo a snapshot y modo manual.
+2. **Radar histórico (Etapa 1 — `app/pages/1_Historia.py`):** gráfico interactivo del dólar observado (`F073.TCO.PRE.Z.D`), selector de ventanas (`1M` a `Todo` y rango libre), variaciones diarias, episodios de mayor movimiento, consulta por fecha exacta, conteo de días hábiles sin dato y descarga CSV con metadatos.
 
 ## Principios del proyecto
 
@@ -20,8 +27,8 @@ Plataforma pública, gratuita y reproducible para explorar qué variables acompa
 ## Variable inicial
 
 - **Dólar observado diario del Banco Central de Chile (BCCh):** serie `F073.TCO.PRE.Z.D`.
-- Los datos se obtienen vía API estadística del BCCh usando credenciales configuradas en `.env` o `.streamlit/secrets.toml` (nunca versionadas en Git).
-- Si la API falla o no hay credenciales, la app conserva el último snapshot local validado marcado explícitamente como **desactualizado** y mantiene operativo el **modo manual**.
+- Los datos se obtienen vía API estadística del BCCh ([portal API BDE](https://www.bcentral.cl/web/banco-central/api-bde)) usando credenciales configuradas en `.env` o `.streamlit/secrets.toml` (nunca versionadas en Git).
+- Si la API falla o no hay credenciales, la app conserva el último snapshot/Parquet validado marcado explícitamente como **desactualizado** y mantiene operativo el **modo manual**.
 
 ## Requisitos e instalación local
 
@@ -36,7 +43,10 @@ cp .env.example .env
 # o para Streamlit local:
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 
-# 3. Ejecutar la app de Etapa 0
+# 3. Ejecutar la ingesta histórica idempotente (opcional, genera data/processed/)
+uv run python scripts/ingest_bcch.py
+
+# 4. Ejecutar la app Streamlit (Simulador + Historia)
 uv run streamlit run app/Home.py
 ```
 
@@ -56,14 +66,13 @@ uv run pre-commit install
 
 ## Despliegue en Streamlit Community Cloud
 
-1. Publicar este repositorio en GitHub.
-2. En Streamlit Community Cloud, crear la app apuntando a `app/Home.py` en la rama `main`.
-3. En **App settings → Secrets**, agregar `BCCH_TOKEN` (o `BCCH_USER` y `BCCH_PASSWORD`) siguiendo `.streamlit/secrets.toml.example`.
-4. Verificar acceso anónimo, visualización de fecha/fuente y comportamiento de modo manual.
+- **URL pública:** https://radar-dolar.streamlit.app/
+- **Archivo de entrada:** `app/Home.py` en la rama `main`.
+- **Secretos:** configurar `BCCH_TOKEN` (o `BCCH_USER` y `BCCH_PASSWORD`) en **App settings → Secrets** siguiendo [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example).
 
 ## Estructura actual
 
-La estructura crece por etapas según el roadmap para evitar carpetas vacías innecesarias:
+La estructura crece por etapas según el roadmap:
 
 ```text
 radar_dolar/
@@ -71,12 +80,19 @@ radar_dolar/
 ├── .streamlit/               # configuración no sensible y plantilla de secretos
 ├── app/
 │   ├── Home.py               # Etapa 0: contexto, estado BCCh y simulador USD/CLP
-│   └── components/           # gráficos Plotly y panel de estado/fuente
-├── data/                     # documentación de datos y snapshots locales (ignorados por Git)
-├── docs/                     # roadmap y documentación metodológica
+│   ├── pages/
+│   │   └── 1_Historia.py     # Etapa 1: radar histórico, episodios y descarga CSV
+│   └── components/           # credenciales, gráficos Plotly y panel de estado
+├── data/                     # documentación de datos, snapshots crudos y Parquet locales (ignorados por Git)
+├── docs/                     # roadmap y documentación del pipeline de datos
+├── scripts/
+│   └── ingest_bcch.py        # CLI idempotente de ingesta diaria
 ├── src/radar_dolar/
 │   ├── config.py             # parámetros base (serie BCCh, zona horaria, corte)
-│   ├── ingestion/            # cliente API BCCh y persistencia de snapshots
+│   ├── ingestion/            # cliente API BCCh y snapshots inmutables
+│   ├── validation/           # contratos de esquema, fechas únicas, cuarentena y lagunas
+│   ├── features/             # métricas históricas, variaciones y episodios
+│   ├── pipelines/            # orquestación idempotente y respaldo Parquet
 │   └── scenarios/            # lógica determinista de simulación USD/CLP
 ├── tests/                    # pruebas unitarias y smoke tests de Streamlit
 ├── .env.example              # variables de entorno esperadas (sin secretos)

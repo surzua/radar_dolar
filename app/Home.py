@@ -29,6 +29,7 @@ from radar_dolar.scenarios import (  # noqa: E402
     simulate_usd_clp,
 )
 
+
 @st.cache_data(ttl=900, show_spinner=False)
 def _load_bcch_outcome(
     token: str | None,
