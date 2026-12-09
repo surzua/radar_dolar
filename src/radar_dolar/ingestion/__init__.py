@@ -10,6 +10,7 @@ from radar_dolar.ingestion.bcch import (
     RateObservation,
     get_latest_usd_clp_with_fallback,
     load_latest_snapshot,
+    parse_bcch_series_history,
     save_snapshot,
 )
 
@@ -23,5 +24,6 @@ __all__ = [
     "RateObservation",
     "get_latest_usd_clp_with_fallback",
     "load_latest_snapshot",
+    "parse_bcch_series_history",
     "save_snapshot",
 ]

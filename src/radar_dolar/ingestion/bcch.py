@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
+import pandas as pd
 import requests
 
 from radar_dolar.config import BCCH_USD_OBSERVADO_SERIES_ID, DEFAULT_TIMEZONE
@@ -268,6 +269,91 @@ class BCChClient:
             retrieved_at_utc=now_utc,
             timezone=timezone,
         )
+
+    def fetch_series_history(
+        self,
+        series_id: str = BCCH_USD_OBSERVADO_SERIES_ID,
+        *,
+        start_date: date = date(2015, 1, 1),
+        end_date: date | None = None,
+        as_of_utc: datetime | None = None,
+        timezone: str = DEFAULT_TIMEZONE,
+    ) -> tuple[pd.DataFrame, dict[str, Any]]:
+        """Consulta el rango histórico completo y retorna observaciones crudas + payload."""
+        now_utc = (as_of_utc or datetime.now(UTC)).astimezone(UTC)
+        local_end = end_date or now_utc.astimezone(ZoneInfo(timezone)).date()
+        if start_date > local_end:
+            msg = f"start_date ({start_date}) no puede ser posterior a end_date ({local_end})."
+            raise ValueError(msg)
+
+        params = {
+            **self.credentials.to_query_params(),
+            "function": "GetSeries",
+            "timeseries": series_id,
+            "firstdate": start_date.isoformat(),
+            "lastdate": local_end.isoformat(),
+        }
+
+        try:
+            response = self._session.get(
+                self.endpoint,
+                params=params,
+                timeout=max(self.timeout_seconds, 20.0),
+            )
+            response.raise_for_status()
+        except requests.Timeout as exc:
+            msg = "Tiempo de espera agotado al consultar historia en la API del BCCh."
+            raise BCChAPIError(msg) from exc
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else "desconocido"
+            msg = f"La API del BCCh respondió con error HTTP {status} al pedir historia."
+            raise BCChAPIError(msg) from exc
+        except requests.RequestException as exc:
+            msg = "No se pudo establecer conexión con la API del BCCh."
+            raise BCChAPIError(msg) from exc
+
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            msg = "La respuesta histórica de la API del BCCh no es JSON válido."
+            raise BCChAPIError(msg) from exc
+
+        raw_df = parse_bcch_series_history(payload, series_id=series_id)
+        return raw_df, payload
+
+
+def parse_bcch_series_history(
+    payload: Mapping[str, Any],
+    *,
+    series_id: str,
+) -> pd.DataFrame:
+    """Extrae la tabla cruda de observaciones (incluyendo statusCode) desde JSON del BCCh."""
+    codigo = payload.get("Codigo")
+    if codigo not in (0, "0", None):
+        descripcion = str(payload.get("Descripcion") or "Error reportado por la API del BCCh.")
+        msg = f"Error BCCh (código {codigo}): {descripcion}"
+        raise BCChAPIError(msg)
+
+    series = payload.get("Series")
+    if not isinstance(series, Mapping):
+        msg = "La respuesta del BCCh no contiene el bloque 'Series'."
+        raise BCChAPIError(msg)
+
+    raw_obs = series.get("Obs")
+    if not isinstance(raw_obs, list) or not raw_obs:
+        msg = f"La API del BCCh no devolvió observaciones para {series_id}."
+        raise BCChAPIError(msg)
+
+    rows = [
+        {
+            "indexDateString": item.get("indexDateString"),
+            "value": item.get("value"),
+            "status_code": item.get("statusCode", ""),
+        }
+        for item in raw_obs
+        if isinstance(item, Mapping)
+    ]
+    return pd.DataFrame(rows)
 
 
 def parse_bcch_latest_observation(

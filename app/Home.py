@@ -2,19 +2,18 @@
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
-from dotenv import load_dotenv
 
 APP_DIR = Path(__file__).resolve().parent
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
 from components.charts import build_scenario_comparison_chart  # noqa: E402
+from components.credentials import resolve_bcch_credentials  # noqa: E402
 from components.status import render_source_status  # noqa: E402
 from radar_dolar.config import DEFAULT_SETTINGS  # noqa: E402
 from radar_dolar.ingestion import (  # noqa: E402
@@ -29,26 +28,6 @@ from radar_dolar.scenarios import (  # noqa: E402
     format_usd,
     simulate_usd_clp,
 )
-
-load_dotenv()
-
-
-def _resolve_bcch_credentials() -> BCChCredentials:
-    """Lee credenciales BCCh desde st.secrets (prioridad) o variables de entorno."""
-    merged: dict[str, str] = {
-        key: value
-        for key in ("BCCH_TOKEN", "BCCH_USER", "BCCH_PASSWORD")
-        if (value := os.getenv(key))
-    }
-    try:
-        for key in ("BCCH_TOKEN", "BCCH_USER", "BCCH_PASSWORD"):
-            if key in st.secrets and st.secrets[key]:
-                merged[key] = str(st.secrets[key])
-    except Exception:
-        # Sin archivo .streamlit/secrets.toml local: continúa con variables de entorno.
-        pass
-    return BCChCredentials.from_mapping(merged)
-
 
 @st.cache_data(ttl=900, show_spinner=False)
 def _load_bcch_outcome(
@@ -116,7 +95,7 @@ def main() -> None:
         "financiera.*"
     )
 
-    creds = _resolve_bcch_credentials()
+    creds = resolve_bcch_credentials()
     header_col, refresh_col = st.columns([5, 1])
     with refresh_col:
         if st.button("Actualizar BCCh", use_container_width=True):
