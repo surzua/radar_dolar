@@ -9,12 +9,14 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from radar_dolar.evaluation import TournamentConfig, run_benchmark_backtest
 from radar_dolar.ingestion import FetchOutcome
-from radar_dolar.pipelines import HistoryLoadOutcome
+from radar_dolar.pipelines import HistoryLoadOutcome, TournamentLoadOutcome
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 HOME_PATH = ROOT_DIR / "app" / "Home.py"
 HISTORIA_PATH = ROOT_DIR / "app" / "pages" / "1_Historia.py"
+TORNEO_PATH = ROOT_DIR / "app" / "pages" / "2_Torneo.py"
 
 
 def test_home_app_renders_cleanly_in_manual_mode(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -124,3 +126,53 @@ def test_historia_page_renders_metrics_episodes_and_export(monkeypatch: pytest.M
     assert "Radar histórico USD/CLP" in at.title[0].value
     assert len(at.metric) >= 4
     assert len(at.dataframe) >= 2
+
+
+def test_torneo_page_renders_metrics_and_curves(monkeypatch: pytest.MonkeyPatch) -> None:
+    dates = pd.bdate_range("2024-07-01", periods=120).date
+    prices = [950.0 + (idx * 0.4) + ((idx % 5) - 2) * 3.0 for idx in range(len(dates))]
+    df = pd.DataFrame(
+        {
+            "series_id": "F073.TCO.PRE.Z.D",
+            "observation_date": dates,
+            "value": prices,
+            "unit": "CLP/USD",
+            "source": "BCCh",
+            "version": "v_smoke",
+        }
+    )
+    cfg = TournamentConfig(
+        horizons_obs=(1, 5),
+        rolling_window_obs=25,
+        min_warmup_obs=25,
+        development_end_date=dates[80],
+    )
+    result = run_benchmark_backtest(df, config=cfg, data_version="v_smoke")
+    manifest = {
+        "tournament_id": cfg.tournament_id,
+        "data_version": "v_smoke",
+        "generated_at_santiago": "2026-12-08T21:15:00-03:00",
+        "config": cfg.to_dict(),
+        "embargo_counts": {str(k): v for k, v in result.embargo_counts.items()},
+        "matured_predictions": int(result.predictions_df["is_matured"].sum()),
+    }
+
+    monkeypatch.setattr(
+        "radar_dolar.pipelines.get_tournament_with_fallback",
+        lambda **_: TournamentLoadOutcome(
+            predictions_df=result.predictions_df,
+            metrics_overall_df=result.metrics_overall_df,
+            metrics_by_year_df=result.metrics_by_year_df,
+            manifest=manifest,
+            mode="live",
+            message="Torneo determinista de prueba.",
+        ),
+    )
+
+    at = AppTest.from_file(str(TORNEO_PATH), default_timeout=15)
+    at.run()
+
+    assert not at.exception
+    assert len(at.title) == 1
+    assert "Torneo retrospectivo de benchmarks" in at.title[0].value
+    assert len(at.dataframe) >= 1

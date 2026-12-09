@@ -1,0 +1,17 @@
+# Configuración congelada del Torneo v1 (Etapa 2 — Benchmarks)
+# Todas las decisiones de ventana y partición se definen antes de evaluar el periodo final.
+
+tournament_id = "tournament_v1"
+series_id = "F073.TCO.PRE.Z.D"
+horizons_obs = [1, 5, 20]
+quantiles = [0.10, 0.50, 0.90]
+
+# Ventana móvil fija de 252 observaciones hábiles (~1 año bursátil)
+rolling_window_obs = 252
+min_warmup_obs = 252
+
+# Separación cronológica estricta:
+# - development: cortes con target_date <= development_end_date
+# - embargo: cortes cuya ventana de evaluación cruza development_end_date (excluidos de holdout)
+# - holdout: cortes con cutoff_date > development_end_date y separados por al menos h observaciones
+development_end_date = "2024-12-31"

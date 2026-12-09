@@ -3,9 +3,10 @@
 Plataforma pública, gratuita y reproducible para explorar qué variables acompañan los movimientos del tipo de cambio USD/CLP en Chile, simular escenarios de conversión y evaluar pronósticos probabilísticos con rigor metodológico.
 
 - **App pública:** https://radar-dolar.streamlit.app/
-- **Estado actual:** Etapa 0 desplegada + Etapa 1 (*Radar histórico*) implementada con ingesta diaria idempotente, validaciones de calidad y exportación CSV.
+- **Estado actual:** Etapa 0 desplegada + Etapa 1 (*Radar histórico*) + Etapa 2 (*Torneo de benchmarks*) implementadas con validación temporal y embargo.
 - **Hoja de ruta completa:** [docs/roadmap_radar_dolar.md](docs/roadmap_radar_dolar.md)
 - **Documentación del pipeline de datos:** [docs/pipeline_datos.md](docs/pipeline_datos.md)
+- **Ficha metodológica del torneo:** [docs/metodologia_torneo.md](docs/metodologia_torneo.md)
 
 ## Pregunta central
 
@@ -15,6 +16,7 @@ Plataforma pública, gratuita y reproducible para explorar qué variables acompa
 
 1. **Simulador de escenarios (Etapa 0 — `app/Home.py`):** conversión determinista USD → CLP bajo escenarios editables (`$1.000`, `$1.025`, `$1.050` por defecto), última tasa oficial del BCCh con respaldo a snapshot y modo manual.
 2. **Radar histórico (Etapa 1 — `app/pages/1_Historia.py`):** gráfico interactivo del dólar observado (`F073.TCO.PRE.Z.D`), selector de ventanas (`1M` a `Todo` y rango libre), variaciones diarias, episodios de mayor movimiento, consulta por fecha exacta, conteo de días hábiles sin dato y descarga CSV con metadatos.
+3. **Torneo de benchmarks (Etapa 2 — `app/pages/2_Torneo.py`):** backtest cronológico sin filtración temporal (`h = 1, 5, 20` observaciones hábiles), embargo de `h` observaciones entre desarrollo y holdout, métricas puntuales y por cuantiles (`pinball loss`, cobertura 80% y ancho), análisis por año y descarga CSV reproducible.
 
 ## Principios del proyecto
 
@@ -43,10 +45,11 @@ cp .env.example .env
 # o para Streamlit local:
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 
-# 3. Ejecutar la ingesta histórica idempotente (opcional, genera data/processed/)
+# 3. Ejecutar la ingesta histórica idempotente y el torneo de benchmarks (opcional)
 uv run python scripts/ingest_bcch.py
+uv run python scripts/run_tournament.py
 
-# 4. Ejecutar la app Streamlit (Simulador + Historia)
+# 4. Ejecutar la app Streamlit (Simulador + Historia + Torneo)
 uv run streamlit run app/Home.py
 ```
 
@@ -81,18 +84,24 @@ radar_dolar/
 ├── app/
 │   ├── Home.py               # Etapa 0: contexto, estado BCCh y simulador USD/CLP
 │   ├── pages/
-│   │   └── 1_Historia.py     # Etapa 1: radar histórico, episodios y descarga CSV
+│   │   ├── 1_Historia.py     # Etapa 1: radar histórico, episodios y descarga CSV
+│   │   └── 2_Torneo.py       # Etapa 2: torneo retrospectivo de benchmarks
 │   └── components/           # credenciales, gráficos Plotly y panel de estado
+├── artifacts/                # artefactos locales versionados del torneo (ignorados por Git)
+├── configs/                  # configuración congelada del torneo (tournament_v1.toml)
 ├── data/                     # documentación de datos, snapshots crudos y Parquet locales (ignorados por Git)
-├── docs/                     # roadmap y documentación del pipeline de datos
+├── docs/                     # roadmap, pipeline de datos y metodología del torneo
 ├── scripts/
-│   └── ingest_bcch.py        # CLI idempotente de ingesta diaria
+│   ├── ingest_bcch.py        # CLI idempotente de ingesta diaria
+│   └── run_tournament.py     # CLI reproducible del torneo de benchmarks
 ├── src/radar_dolar/
 │   ├── config.py             # parámetros base (serie BCCh, zona horaria, corte)
 │   ├── ingestion/            # cliente API BCCh y snapshots inmutables
 │   ├── validation/           # contratos de esquema, fechas únicas, cuarentena y lagunas
 │   ├── features/             # métricas históricas, variaciones y episodios
-│   ├── pipelines/            # orquestación idempotente y respaldo Parquet
+│   ├── forecasts/            # modelos benchmark (RW + mediana móvil empírica)
+│   ├── evaluation/           # motor de backtest con embargo y métricas
+│   ├── pipelines/            # orquestación idempotente de ingesta y torneo
 │   └── scenarios/            # lógica determinista de simulación USD/CLP
 ├── tests/                    # pruebas unitarias y smoke tests de Streamlit
 ├── .env.example              # variables de entorno esperadas (sin secretos)

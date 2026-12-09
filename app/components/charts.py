@@ -184,3 +184,169 @@ def build_daily_returns_chart(summary: HistorySummary) -> go.Figure:
         height=300,
     )
     return fig
+
+
+def build_tournament_backtest_chart(
+    subset_df: pd.DataFrame,
+    *,
+    model_name: str,
+    horizon_obs: int,
+    split_label: str,
+) -> go.Figure:
+    """Grafica bandas [q10, q90], pronóstico puntual q50 y valor real en target_date."""
+    df = subset_df.sort_values("target_date", ascending=True)
+    hover_actual = [
+        (
+            f"<b>Objetivo: {row.target_date.strftime('%d-%m-%Y')}</b> "
+            f"(corte {row.cutoff_date.strftime('%d-%m-%Y')})<br>"
+            f"Observado: {format_clp(row.actual_price_clp, decimals=2)} CLP/USD<br>"
+            f"Pronóstico q50: {format_clp(row.pred_price_q50, decimals=2)} CLP/USD<br>"
+            f"Banda 80% [q10, q90]: [{format_clp(row.pred_price_q10, decimals=2)}, "
+            f"{format_clp(row.pred_price_q90, decimals=2)}]<br>"
+            f"Error (real − q50): "
+            f"{format_signed_clp(row.actual_price_clp - row.pred_price_q50, decimals=2)}"
+        )
+        for row in df.itertuples(index=False)
+    ]
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=df["target_date"],
+            y=df["pred_price_q90"],
+            mode="lines",
+            line={"width": 0},
+            name="Cuantil 0,90",
+            showlegend=False,
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=df["target_date"],
+            y=df["pred_price_q10"],
+            mode="lines",
+            line={"width": 0},
+            fill="tonexty",
+            fillcolor="rgba(37, 99, 235, 0.16)",
+            name="Banda 80% [q10, q90]",
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=df["target_date"],
+            y=df["pred_price_q50"],
+            mode="lines",
+            name="Pronóstico q50",
+            line={"color": "#2563eb", "width": 1.6, "dash": "dash"},
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=df["target_date"],
+            y=df["actual_price_clp"],
+            mode="lines",
+            name="Observado BCCh",
+            line={"color": "#0f172a", "width": 2.0},
+            hovertemplate="%{customdata}<extra></extra>",
+            customdata=hover_actual,
+        )
+    )
+
+    fig.update_layout(
+        title=(
+            f"Pronóstico retrospectivo vs. observado — {model_name} "
+            f"(h = {horizon_obs} obs., {split_label})"
+        ),
+        xaxis_title="Fecha objetivo (cuando madura el pronóstico)",
+        yaxis_title="CLP por USD",
+        yaxis={"tickprefix": "$", "separatethousands": True},
+        hovermode="x unified",
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+        margin={"t": 75, "r": 20, "b": 45, "l": 70},
+        height=440,
+    )
+    return fig
+
+
+def build_subperiod_mae_chart(
+    by_year_df: pd.DataFrame,
+    *,
+    horizon_obs: int,
+) -> go.Figure:
+    """Compara MAE en CLP por año calendario y modelo para evaluar cambios de régimen."""
+    fig = go.Figure()
+    palette = ["#1d4ed8", "#d97706", "#0f766e", "#7c3aed"]
+    for idx, (model_name, group) in enumerate(by_year_df.groupby("model_name", sort=True)):
+        ordered = group.sort_values("cutoff_year")
+        fig.add_trace(
+            go.Bar(
+                x=ordered["cutoff_year"].astype(str),
+                y=ordered["mae_clp"],
+                name=str(model_name),
+                marker_color=palette[idx % len(palette)],
+                hovertemplate=(
+                    f"<b>{model_name}</b><br>"
+                    "Año de corte: %{x}<br>"
+                    "MAE: $%{y:,.2f} CLP<extra></extra>"
+                ),
+            )
+        )
+
+    fig.update_layout(
+        title=f"MAE en CLP por año de corte (h = {horizon_obs} obs.)",
+        xaxis_title="Año calendario del corte",
+        yaxis_title="MAE (CLP)",
+        yaxis={"tickprefix": "$", "separatethousands": True},
+        barmode="group",
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+        margin={"t": 70, "r": 20, "b": 40, "l": 65},
+        height=340,
+    )
+    return fig
+
+
+def build_subperiod_coverage_chart(
+    by_year_df: pd.DataFrame,
+    *,
+    horizon_obs: int,
+) -> go.Figure:
+    """Muestra cobertura empírica del intervalo [q10, q90] por año frente al objetivo 80%."""
+    fig = go.Figure()
+    palette = ["#1d4ed8", "#d97706", "#0f766e", "#7c3aed"]
+    for idx, (model_name, group) in enumerate(by_year_df.groupby("model_name", sort=True)):
+        ordered = group.sort_values("cutoff_year")
+        fig.add_trace(
+            go.Scatter(
+                x=ordered["cutoff_year"].astype(str),
+                y=ordered["coverage_80_pct"],
+                mode="lines+markers",
+                name=str(model_name),
+                line={"color": palette[idx % len(palette)], "width": 2},
+                hovertemplate=(
+                    f"<b>{model_name}</b><br>"
+                    "Año de corte: %{x}<br>"
+                    "Cobertura: %{y:.1f}%<extra></extra>"
+                ),
+            )
+        )
+
+    fig.add_hline(
+        y=80.0,
+        line_dash="dash",
+        line_color="#475569",
+        annotation_text="Objetivo nominal (80%)",
+        annotation_position="top left",
+    )
+    fig.update_layout(
+        title=f"Cobertura empírica de la banda [q10, q90] por año (h = {horizon_obs} obs.)",
+        xaxis_title="Año calendario del corte",
+        yaxis_title="Cobertura (%)",
+        yaxis={"range": [0, 105], "ticksuffix": "%"},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+        margin={"t": 70, "r": 20, "b": 40, "l": 65},
+        height=340,
+    )
+    return fig
