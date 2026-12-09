@@ -9,6 +9,13 @@ from radar_dolar.pipelines.ingest_bcch import (
     load_processed_history,
     run_bcch_history_pipeline,
 )
+from radar_dolar.pipelines.ingest_events import (
+    EventsLoadOutcome,
+    get_events_with_fallback,
+    load_processed_events,
+    run_events_ingestion_pipeline,
+    save_events_catalog,
+)
 from radar_dolar.pipelines.run_forecasts import (
     DEFAULT_FORECAST_ARTIFACTS_DIR,
     ForecastArtifacts,
@@ -31,17 +38,22 @@ __all__ = [
     "DEFAULT_HISTORY_START_DATE",
     "DEFAULT_PROCESSED_DIR",
     "DEFAULT_RAW_DIR",
+    "EventsLoadOutcome",
     "ForecastArtifacts",
     "ForecastLoadOutcome",
     "HistoryLoadOutcome",
     "TournamentLoadOutcome",
+    "get_events_with_fallback",
     "get_forecasts_with_fallback",
     "get_tournament_with_fallback",
     "get_usd_clp_history_with_fallback",
     "load_forecast_artifacts",
+    "load_processed_events",
     "load_processed_history",
     "load_tournament_artifacts",
     "run_bcch_history_pipeline",
+    "run_events_ingestion_pipeline",
+    "save_events_catalog",
     "save_forecast_artifacts",
     "save_tournament_artifacts",
 ]

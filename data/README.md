@@ -13,7 +13,9 @@ Este directorio almacena snapshots crudos inmutables (`data/raw/`) y series norm
 
 | Fuente | Serie / Recurso | Frecuencia | Acceso y licencia | Estado |
 |---|---|---|---|---|
-| Banco Central de Chile (BCCh) | `F073.TCO.PRE.Z.D` (Dólar observado) | Diaria (días hábiles bancarios) | API estadística BDE ([portal API BDE](https://www.bcentral.cl/web/banco-central/api-bde)); sujeta a términos del BCCh | Activa (Etapas 0 y 1) |
+| Banco Central de Chile (BCCh) | `F073.TCO.PRE.Z.D` (Dólar observado) | Diaria (días hábiles bancarios) | API estadística BDE ([portal API BDE](https://www.bcentral.cl/web/banco-central/api-bde)); sujeta a términos del BCCh | Activa (Etapas 0–4) |
+| Corpus curado de eventos | `data/events/curated_events.jsonl` | Por evento (2019–2026) | Solo metadatos, enlaces oficiales y licencias institucionales (sin texto completo protegido); versionado en Git | Activa (Etapa 4) |
+| Federal Reserve Board | RSS oficial (`press_monetary.xml`, `speeches_and_testimony.xml`) | Por comunicado | Dominio público del Gobierno de EE. UU. (metadatos, enlaces y extractos breves) | Activa (Etapa 4) |
 | Cobre (candidata) | Por confirmar | Diaria | Pendiente de verificar fuente oficial, licencia, calendario y hora de disponibilidad | Pendiente |
 | Dólar global amplio (candidata) | Por confirmar | Diaria | Pendiente de verificar fuente oficial, licencia, calendario y hora de disponibilidad | Pendiente |
 

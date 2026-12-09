@@ -3,11 +3,12 @@
 Plataforma pública, gratuita y reproducible para explorar qué variables acompañan los movimientos del tipo de cambio USD/CLP en Chile, simular escenarios de conversión y evaluar pronósticos probabilísticos con rigor metodológico.
 
 - **App pública:** https://radar-dolar.streamlit.app/
-- **Estado actual:** Etapas 0–3 implementadas (*Simulador*, *Radar histórico*, *Torneo de benchmarks* y *Pronóstico probabilístico y alertas* con GARCH-t, LightGBM cuantílico y clasificador de shocks calibrado).
+- **Estado actual:** Etapas 0–4 implementadas (*Simulador*, *Radar histórico*, *Torneo de benchmarks*, *Pronóstico probabilístico y alertas* y *Cronología de eventos*).
 - **Hoja de ruta completa:** [docs/roadmap_radar_dolar.md](docs/roadmap_radar_dolar.md)
 - **Documentación del pipeline de datos:** [docs/pipeline_datos.md](docs/pipeline_datos.md)
 - **Ficha metodológica del torneo:** [docs/metodologia_torneo.md](docs/metodologia_torneo.md)
 - **Ficha metodológica de pronósticos y alertas:** [docs/metodologia_pronostico.md](docs/metodologia_pronostico.md)
+- **Metodología de cronología de eventos:** [docs/metodologia_eventos.md](docs/metodologia_eventos.md)
 
 ## Pregunta central
 
@@ -19,6 +20,7 @@ Plataforma pública, gratuita y reproducible para explorar qué variables acompa
 2. **Radar histórico (Etapa 1 — `app/pages/1_Historia.py`):** gráfico interactivo del dólar observado (`F073.TCO.PRE.Z.D`), selector de ventanas (`1M` a `Todo` y rango libre), variaciones diarias, episodios de mayor movimiento, consulta por fecha exacta, conteo de días hábiles sin dato y descarga CSV con metadatos.
 3. **Torneo de benchmarks (Etapa 2 — `app/pages/2_Torneo.py`):** backtest cronológico sin filtración temporal (`h = 1, 5, 20` observaciones hábiles), embargo de `h` observaciones entre desarrollo y holdout, métricas puntuales y por cuantiles (`pinball loss`, cobertura 80% y ancho), análisis por año y descarga CSV reproducible.
 4. **Pronóstico probabilístico y alertas (Etapa 3 — `app/pages/3_Pronostico.py`):** abanico multi-horizonte (`h = 1, 5, 20` obs.), modelo `GARCH(1,1)-t` con distribución explícita para probabilidad de superar un umbral CLP/USD, `LightGBM cuantílico (0,10 / 0,50 / 0,90)` con control de cruces cuantílicos, clasificador calibrado de shocks (`|retorno a 5 obs.| > 2,0%`) con Brier/BSS/curva de calibración y comparación transparente contra benchmarks.
+5. **Cronología de eventos (Etapa 4 — `app/pages/4_Eventos.py`):** línea de tiempo navegable USD/CLP + eventos institucionales verificados (BCCh, Fed, Hacienda, cobre y economía chilena) con enlaces directos a fuentes oficiales, distinción visual entre hora exacta y corte conservador, reacciones descriptivas en ventanas fijas (`-5, -1, +1, +5, +20` obs.), alerta de eventos concurrentes y descarga CSV/JSONL con licencia.
 
 ## Principios del proyecto
 
@@ -47,12 +49,13 @@ cp .env.example .env
 # o para Streamlit local:
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 
-# 3. Ejecutar ingesta histórica, torneo de benchmarks y pipeline probabilístico (opcional)
+# 3. Ejecutar ingesta histórica, eventos, torneo de benchmarks y pipeline probabilístico (opcional)
 uv run python scripts/ingest_bcch.py
+uv run python scripts/ingest_events.py
 uv run python scripts/run_tournament.py
 uv run python scripts/run_forecasts.py
 
-# 4. Ejecutar la app Streamlit (Simulador + Historia + Torneo + Pronóstico)
+# 4. Ejecutar la app Streamlit (Simulador + Historia + Torneo + Pronóstico + Eventos)
 uv run streamlit run app/Home.py
 ```
 
@@ -89,14 +92,16 @@ radar_dolar/
 │   ├── pages/
 │   │   ├── 1_Historia.py     # Etapa 1: radar histórico, episodios y descarga CSV
 │   │   ├── 2_Torneo.py       # Etapa 2: torneo retrospectivo de benchmarks
-│   │   └── 3_Pronostico.py   # Etapa 3: pronósticos probabilísticos, umbrales y alertas
+│   │   ├── 3_Pronostico.py   # Etapa 3: pronósticos probabilísticos, umbrales y alertas
+│   │   └── 4_Eventos.py      # Etapa 4: cronología navegable de eventos y reacciones descriptivas
 │   └── components/           # credenciales, gráficos Plotly y panel de estado
 ├── artifacts/                # artefactos locales versionados (torneo y pronósticos; ignorados por Git)
-├── configs/                  # configuraciones congeladas (tournament_v1.toml, forecast_v1.toml)
-├── data/                     # documentación de datos, snapshots crudos y Parquet locales (ignorados por Git)
-├── docs/                     # roadmap, pipeline de datos y fichas metodológicas (Etapas 2 y 3)
+├── configs/                  # configuraciones congeladas (tournament_v1, forecast_v1, events_sources)
+├── data/                     # eventos curados versionados, documentación, snapshots crudos y Parquet locales
+├── docs/                     # roadmap, pipeline de datos y fichas metodológicas (Etapas 2–4)
 ├── scripts/
-│   ├── ingest_bcch.py        # CLI idempotente de ingesta diaria
+│   ├── ingest_bcch.py        # CLI idempotente de ingesta diaria BCCh
+│   ├── ingest_events.py      # CLI idempotente de ingesta y validación de eventos (Etapa 4)
 │   ├── run_tournament.py     # CLI reproducible del torneo de benchmarks
 │   └── run_forecasts.py      # CLI reproducible de Etapa 3 (ML cuantílico, GARCH-t y alertas)
 ├── src/radar_dolar/
@@ -106,7 +111,8 @@ radar_dolar/
 │   ├── features/             # métricas históricas, variables causales y catálogo de disponibilidad
 │   ├── forecasts/            # benchmarks, GARCH(1,1)-t, LightGBM cuantílico y clasificadores de shocks
 │   ├── evaluation/           # backtest con embargo, métricas cuantílicas y calibración probabilística
-│   ├── pipelines/            # orquestación idempotente de ingesta, torneo y pronósticos ML
+│   ├── news/                 # esquema Pydantic, disponibilidad horaria, feeds RSS y estudio de ventanas
+│   ├── pipelines/            # orquestación idempotente de ingesta, eventos, torneo y pronósticos ML
 │   └── scenarios/            # lógica determinista de simulación USD/CLP
 ├── tests/                    # pruebas unitarias y smoke tests de Streamlit
 ├── .env.example              # variables de entorno esperadas (sin secretos)

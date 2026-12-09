@@ -645,3 +645,217 @@ def build_feature_importance_chart(
         showlegend=False,
     )
     return fig
+
+
+_EVENT_CATEGORY_COLORS: dict[str, str] = {
+    "bcch": "#1d4ed8",
+    "fed": "#dc2626",
+    "hacienda": "#0f766e",
+    "cobre": "#d97706",
+    "economia_chile": "#7c3aed",
+}
+
+
+def build_events_timeline_chart(
+    series_window_df: pd.DataFrame,
+    events_window_df: pd.DataFrame,
+    *,
+    category_labels: dict[str, str],
+    precision_labels: dict[str, str],
+    selected_event_id: str | None = None,
+) -> go.Figure:
+    """Construye línea de tiempo USD/CLP con marcadores por categoría y precisión horaria."""
+    fig = go.Figure()
+
+    if not series_window_df.empty:
+        ordered_s = series_window_df.sort_values("observation_date")
+        fig.add_trace(
+            go.Scatter(
+                x=ordered_s["observation_date"],
+                y=ordered_s["value"],
+                mode="lines",
+                name="Dólar observado BCCh",
+                line={"color": "#334155", "width": 1.9},
+                hovertemplate=(
+                    "<b>%{x|%d-%m-%Y}</b><br>Dólar observado: $%{y:,.2f} CLP/USD<extra></extra>"
+                ),
+            )
+        )
+
+    mapped_events = (
+        events_window_df.loc[events_window_df["market_obs_date"].notna()].copy()
+        if not events_window_df.empty and "market_obs_date" in events_window_df.columns
+        else pd.DataFrame()
+    )
+
+    if not mapped_events.empty:
+        for (cat, prec), grp in mapped_events.groupby(
+            ["category", "timestamp_precision"], sort=True
+        ):
+            cat_str = str(cat)
+            prec_str = str(prec)
+            color = _EVENT_CATEGORY_COLORS.get(cat_str, "#475569")
+            is_exact = prec_str == "exact"
+            cat_name = category_labels.get(cat_str, cat_str)
+            prec_tag = "hora exacta" if is_exact else "solo fecha (conservador)"
+
+            hover_text = [
+                (
+                    f"<b>{row.title}</b><br>"
+                    f"Fuente: {row.source}<br>"
+                    f"Categoría: {cat_name}<br>"
+                    f"Precisión: {precision_labels.get(prec_str, prec_str)}<br>"
+                    f"Publicación original: {row.published_at_raw} ({row.original_timezone})<br>"
+                    f"Corte hábil BCCh: {row.market_obs_date.strftime('%d-%m-%Y')} "
+                    f"({format_clp(row.anchor_price_clp, decimals=2)})<br>"
+                    + (
+                        f"Reacción +1 obs.: {row.post_1d_return_pct:+.2f}%"
+                        if pd.notna(getattr(row, "post_1d_return_pct", float("nan")))
+                        else "Reacción +1 obs.: n/d"
+                    )
+                    + (
+                        f" · +5 obs.: {row.post_5d_return_pct:+.2f}%"
+                        if pd.notna(getattr(row, "post_5d_return_pct", float("nan")))
+                        else ""
+                    )
+                )
+                for row in grp.itertuples(index=False)
+            ]
+
+            marker_cfg = (
+                {
+                    "symbol": "circle",
+                    "size": 10,
+                    "color": color,
+                    "line": {"color": "#ffffff", "width": 1.5},
+                }
+                if is_exact
+                else {
+                    "symbol": "diamond-open",
+                    "size": 11,
+                    "color": color,
+                    "line": {"color": color, "width": 2.4},
+                }
+            )
+
+            fig.add_trace(
+                go.Scatter(
+                    x=grp["market_obs_date"],
+                    y=grp["anchor_price_clp"],
+                    mode="markers",
+                    name=f"{cat_name} ({prec_tag})",
+                    marker=marker_cfg,
+                    hovertemplate="%{customdata}<extra></extra>",
+                    customdata=hover_text,
+                )
+            )
+
+        if selected_event_id:
+            sel = mapped_events.loc[mapped_events["event_id"] == selected_event_id]
+            if not sel.empty:
+                s_row = sel.iloc[0]
+                fig.add_trace(
+                    go.Scatter(
+                        x=[s_row["market_obs_date"]],
+                        y=[s_row["anchor_price_clp"]],
+                        mode="markers",
+                        name="Evento seleccionado",
+                        marker={
+                            "symbol": "circle-open",
+                            "size": 18,
+                            "color": "#0f172a",
+                            "line": {"color": "#0f172a", "width": 3},
+                        },
+                        hoverinfo="skip",
+                    )
+                )
+
+    fig.update_layout(
+        title=(
+            "Línea de tiempo USD/CLP y eventos institucionales "
+            "(descriptivo — no implica causalidad)"
+        ),
+        xaxis_title="Fecha de observación hábil BCCh (corte de disponibilidad)",
+        yaxis_title="CLP por USD",
+        yaxis={"tickprefix": "$", "separatethousands": True},
+        hovermode="closest",
+        legend={"orientation": "h", "yanchor": "top", "y": -0.22, "xanchor": "left", "x": 0},
+        margin={"t": 65, "r": 20, "b": 110, "l": 70},
+        height=490,
+    )
+    return fig
+
+
+def build_event_window_chart(
+    zoom_df: pd.DataFrame,
+    *,
+    event_title: str,
+    market_obs_date_str: str,
+    anchor_price_clp: float,
+    precision_label: str,
+    concurrent_events_count: int = 0,
+) -> go.Figure:
+    """Grafica la trayectoria local [-10, +20] obs. alrededor del corte del evento."""
+    fig = go.Figure()
+    hover_text = [
+        (
+            f"<b>t{int(row.rel_obs):+d} obs. ({row.observation_date.strftime('%d-%m-%Y')})</b><br>"
+            f"Dólar observado: {format_clp(row.value, decimals=2)} CLP/USD<br>"
+            f"Cambio vs. t0: {format_signed_clp(row.diff_from_anchor_clp, decimals=2)} "
+            f"({row.cum_return_pct:+.2f}%)"
+        )
+        for row in zoom_df.itertuples(index=False)
+    ]
+
+    fig.add_trace(
+        go.Scatter(
+            x=zoom_df["rel_obs"],
+            y=zoom_df["value"],
+            mode="lines+markers",
+            name="Dólar observado BCCh",
+            line={"color": "#1d4ed8", "width": 2.2},
+            marker={"size": 6},
+            hovertemplate="%{customdata}<extra></extra>",
+            customdata=hover_text,
+        )
+    )
+
+    fig.add_vline(
+        x=0,
+        line_dash="dash",
+        line_color="#dc2626",
+        annotation_text=f"Corte t0 ({market_obs_date_str})",
+        annotation_position="top right",
+    )
+    fig.add_hline(
+        y=anchor_price_clp,
+        line_dash="dot",
+        line_color="#64748b",
+        line_width=1.2,
+    )
+    fig.add_vrect(
+        x0=0,
+        x1=min(5, int(zoom_df["rel_obs"].max())) if not zoom_df.empty else 5,
+        fillcolor="rgba(220, 38, 38, 0.08)",
+        line_width=0,
+        annotation_text="Ventana +5 obs.",
+        annotation_position="bottom right",
+    )
+
+    conc_note = (
+        f" · {concurrent_events_count} evento(s) cercano(s) en ±2 obs."
+        if concurrent_events_count > 0
+        else ""
+    )
+    short_title = event_title if len(event_title) <= 78 else event_title[:77].rstrip() + "…"
+    fig.update_layout(
+        title=f"Ventana local alrededor del evento: {short_title}<br>"
+        f"<sup>{precision_label}{conc_note} · Gráfico descriptivo (no causal)</sup>",
+        xaxis_title="Observaciones hábiles relativas al corte efectivo t0",
+        yaxis_title="CLP por USD",
+        yaxis={"tickprefix": "$", "separatethousands": True},
+        margin={"t": 85, "r": 20, "b": 45, "l": 70},
+        height=370,
+        showlegend=False,
+    )
+    return fig

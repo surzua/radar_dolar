@@ -1,4 +1,4 @@
-"""Smoke tests deterministas de las páginas Streamlit (Etapas 0 a 3)."""
+"""Smoke tests deterministas de las páginas Streamlit (Etapas 0 a 4)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,9 @@ from radar_dolar.evaluation import (
 )
 from radar_dolar.forecasts import LightGBMQuantileConfig, ShockClassifierConfig
 from radar_dolar.ingestion import FetchOutcome
+from radar_dolar.news import events_to_dataframe, load_curated_events
 from radar_dolar.pipelines import (
+    EventsLoadOutcome,
     ForecastArtifacts,
     ForecastLoadOutcome,
     HistoryLoadOutcome,
@@ -30,6 +32,7 @@ HOME_PATH = ROOT_DIR / "app" / "Home.py"
 HISTORIA_PATH = ROOT_DIR / "app" / "pages" / "1_Historia.py"
 TORNEO_PATH = ROOT_DIR / "app" / "pages" / "2_Torneo.py"
 PRONOSTICO_PATH = ROOT_DIR / "app" / "pages" / "3_Pronostico.py"
+EVENTOS_PATH = ROOT_DIR / "app" / "pages" / "4_Eventos.py"
 
 
 def test_home_app_renders_cleanly_in_manual_mode(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -266,3 +269,60 @@ def test_pronostico_page_renders_forecasts_thresholds_and_alerts(
     assert "Pronóstico probabilístico y alertas USD/CLP" in at.title[0].value
     assert len(at.metric) >= 7
     assert len(at.dataframe) >= 4
+
+
+def test_eventos_page_renders_timeline_inspector_and_links(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dates = pd.bdate_range("2024-01-02", periods=260).date
+    prices = [930.0 + (idx % 15) * 2.5 for idx in range(len(dates))]
+    history_df = pd.DataFrame(
+        {
+            "series_id": "F073.TCO.PRE.Z.D",
+            "observation_date": dates,
+            "value": prices,
+            "unit": "CLP/USD",
+            "source": "BCCh",
+            "version": "v_smoke_e4",
+        }
+    )
+    curated, _ = load_curated_events(ROOT_DIR / "data" / "events" / "curated_events.jsonl")
+    events_df = events_to_dataframe(curated)
+
+    monkeypatch.setattr(
+        "radar_dolar.pipelines.get_usd_clp_history_with_fallback",
+        lambda **_: HistoryLoadOutcome(
+            df=history_df,
+            metadata={"version": "v_smoke_e4"},
+            mode="live",
+            message="Serie de prueba.",
+        ),
+    )
+    monkeypatch.setattr(
+        "radar_dolar.pipelines.get_events_with_fallback",
+        lambda **_: EventsLoadOutcome(
+            df=events_df,
+            metadata={
+                "corpus_id": "events_v1",
+                "total_events": len(events_df),
+                "captured_at_santiago": "2026-12-08T22:15:00-03:00",
+                "by_precision": {
+                    "exact": int((events_df["timestamp_precision"] == "exact").sum()),
+                    "date_only_conservative": int(
+                        (events_df["timestamp_precision"] == "date_only_conservative").sum()
+                    ),
+                },
+            },
+            mode="curated_only_fallback",
+            message="Corpus curado determinista de prueba.",
+        ),
+    )
+
+    at = AppTest.from_file(str(EVENTOS_PATH), default_timeout=20)
+    at.run()
+
+    assert not at.exception
+    assert len(at.title) == 1
+    assert "Cronología de eventos" in at.title[0].value
+    assert len(at.metric) >= 9
+    assert len(at.dataframe) >= 1

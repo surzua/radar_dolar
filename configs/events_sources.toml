@@ -1,0 +1,39 @@
+# Configuración congelada de fuentes y ventanas de reacción — Etapa 4 (Cronología de eventos)
+# Solo se incorporan fuentes institucionales o públicas con términos de uso claros.
+# No se almacenan ni publican textos completos protegidos: únicamente metadatos y enlaces oficiales.
+
+corpus_id = "events_v1"
+timezone = "America/Santiago"
+cutoff_hour = 18
+curated_events_path = "data/events/curated_events.jsonl"
+
+# Ventanas descriptivas predefinidas (en observaciones hábiles de la serie BCCh F073.TCO.PRE.Z.D)
+pre_windows_obs = [5, 1]
+post_windows_obs = [1, 5, 20]
+zoom_pre_obs = 10
+zoom_post_obs = 20
+concurrent_window_obs = 2
+
+[[feeds]]
+source_id = "fed_monetary_rss"
+source_name = "Federal Reserve Board — Monetary Policy Press Releases"
+category = "fed"
+url = "https://www.federalreserve.gov/feeds/press_monetary.xml"
+original_timezone = "UTC"
+enabled = true
+max_items = 25
+timeout_seconds = 10.0
+license_note = "Comunicados oficiales de dominio público del Gobierno de EE. UU. (Board of Governors of the Federal Reserve System)."
+allow_excerpt = true
+
+[[feeds]]
+source_id = "fed_speeches_rss"
+source_name = "Federal Reserve Board — Speeches and Testimony"
+category = "fed"
+url = "https://www.federalreserve.gov/feeds/speeches_and_testimony.xml"
+original_timezone = "UTC"
+enabled = true
+max_items = 15
+timeout_seconds = 10.0
+license_note = "Discursos y testimonios oficiales públicos (Board of Governors of the Federal Reserve System)."
+allow_excerpt = true
