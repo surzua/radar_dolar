@@ -1,0 +1,48 @@
+# Configuración congelada de Etapa 3 — Modelos probabilísticos y alertas (v1)
+# Todas las decisiones de ventana, partición e hiperparámetros se fijan antes de evaluar holdout.
+
+forecast_id = "forecast_v1"
+series_id = "F073.TCO.PRE.Z.D"
+horizons_obs = [1, 5, 20]
+quantiles = [0.10, 0.50, 0.90]
+
+# Ventana de referencia para benchmarks y tasa base de shocks (~1 año bursátil)
+rolling_window_obs = 252
+min_warmup_obs = 252
+
+# Reentrenamiento walk-forward periódico (~1 mes hábil = 21 observaciones)
+# max_train_window_obs = 0 utiliza ventana expansiva sobre todos los pares ya maduros
+refit_step_obs = 21
+max_train_window_obs = 0
+
+# Misma partición cronológica estricta y embargo de h obs. que Torneo v1
+development_end_date = "2024-12-31"
+
+# Evento de alerta binaria: |log(P[t + 5] / P[t])| > 2,0%
+shock_horizon_obs = 5
+shock_threshold_return = 0.02
+
+[lgbm_quantile]
+n_estimators = 100
+learning_rate = 0.05
+num_leaves = 8
+max_depth = 3
+min_child_samples = 30
+subsample = 0.8
+subsample_freq = 1
+colsample_bytree = 0.8
+reg_lambda = 5.0
+random_state = 42
+
+[shock_classifier]
+n_estimators = 80
+learning_rate = 0.05
+num_leaves = 8
+max_depth = 3
+min_child_samples = 25
+subsample = 0.8
+subsample_freq = 1
+colsample_bytree = 0.8
+reg_lambda = 5.0
+calibration_fraction = 0.25
+random_state = 42

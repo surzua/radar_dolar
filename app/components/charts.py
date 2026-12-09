@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from scipy import stats
 
 from radar_dolar.features import HistorySummary
 from radar_dolar.scenarios import SimulationResult, format_clp, format_signed_clp, format_usd
@@ -348,5 +350,298 @@ def build_subperiod_coverage_chart(
         legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
         margin={"t": 70, "r": 20, "b": 40, "l": 65},
         height=340,
+    )
+    return fig
+
+
+def build_latest_fan_chart(
+    model_latest_df: pd.DataFrame,
+    *,
+    model_name: str,
+    cutoff_date_str: str,
+    reference_price_clp: float,
+    benchmark_latest_df: pd.DataFrame | None = None,
+) -> go.Figure:
+    """Construye gráfico de abanico multi-horizonte [q10, q50, q90] desde el último corte."""
+    ordered = model_latest_df.sort_values("horizon_obs", ascending=True)
+    x_labels = ["Hoy (t=0)"] + [f"+{int(h)} obs." for h in ordered["horizon_obs"].tolist()]
+    y_q10 = [reference_price_clp] + ordered["pred_price_q10"].astype(float).tolist()
+    y_q50 = [reference_price_clp] + ordered["pred_price_q50"].astype(float).tolist()
+    y_q90 = [reference_price_clp] + ordered["pred_price_q90"].astype(float).tolist()
+
+    hover_q50 = [
+        f"<b>{lbl}</b><br>"
+        f"Mediana q50: {format_clp(med, decimals=2)} CLP/USD<br>"
+        f"Banda 80% [q10, q90]: [{format_clp(lo, decimals=2)}, {format_clp(hi, decimals=2)}]"
+        for lbl, lo, med, hi in zip(x_labels, y_q10, y_q50, y_q90, strict=True)
+    ]
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=x_labels,
+            y=y_q90,
+            mode="lines",
+            line={"width": 0},
+            name="Cuantil 0,90",
+            showlegend=False,
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=x_labels,
+            y=y_q10,
+            mode="lines",
+            line={"width": 0},
+            fill="tonexty",
+            fillcolor="rgba(37, 99, 235, 0.20)",
+            name=f"Banda 80% — {model_name}",
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=x_labels,
+            y=y_q50,
+            mode="lines+markers",
+            name=f"Mediana q50 — {model_name}",
+            line={"color": "#1d4ed8", "width": 2.5},
+            marker={"size": 8},
+            hovertemplate="%{customdata}<extra></extra>",
+            customdata=hover_q50,
+        )
+    )
+
+    if benchmark_latest_df is not None and not benchmark_latest_df.empty:
+        bench_ord = benchmark_latest_df.sort_values("horizon_obs", ascending=True)
+        bx = ["Hoy (t=0)"] + [f"+{int(h)} obs." for h in bench_ord["horizon_obs"].tolist()]
+        b_q90 = [reference_price_clp] + bench_ord["pred_price_q90"].astype(float).tolist()
+        b_q10 = [reference_price_clp] + bench_ord["pred_price_q10"].astype(float).tolist()
+        fig.add_trace(
+            go.Scatter(
+                x=bx,
+                y=b_q90,
+                mode="lines",
+                name="Banda 80% benchmark RW",
+                line={"color": "#64748b", "width": 1.4, "dash": "dot"},
+                hoverinfo="skip",
+            )
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=bx,
+                y=b_q10,
+                mode="lines",
+                showlegend=False,
+                line={"color": "#64748b", "width": 1.4, "dash": "dot"},
+                hoverinfo="skip",
+            )
+        )
+
+    fig.add_hline(
+        y=reference_price_clp,
+        line_dash="dash",
+        line_color="#94a3b8",
+        line_width=1,
+    )
+    fig.update_layout(
+        title=(
+            f"Abanico probabilístico emitido el {cutoff_date_str} "
+            f"(referencia {format_clp(reference_price_clp, decimals=2)} CLP/USD)"
+        ),
+        xaxis_title="Horizonte (observaciones hábiles de la serie BCCh)",
+        yaxis_title="CLP por USD",
+        yaxis={"tickprefix": "$", "separatethousands": True},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+        margin={"t": 75, "r": 20, "b": 45, "l": 70},
+        height=400,
+    )
+    return fig
+
+
+def build_threshold_distribution_chart(
+    *,
+    dist_df_val: float,
+    dist_loc: float,
+    dist_scale: float,
+    reference_price_clp: float,
+    threshold_price_clp: float,
+    horizon_obs: int,
+    prob_exceed: float,
+) -> go.Figure:
+    """Grafica la densidad explícita Student-t en CLP/USD y sombrea P(P[t+h] > umbral)."""
+    r_min = float(stats.t.ppf(0.005, df=dist_df_val, loc=dist_loc, scale=dist_scale))
+    r_max = float(stats.t.ppf(0.995, df=dist_df_val, loc=dist_loc, scale=dist_scale))
+    r_grid = np.linspace(r_min, r_max, 240)
+    price_grid = reference_price_clp * np.exp(r_grid)
+    # Cambio de variable: f_P(p) = f_R(log(p/P0)) / p
+    pdf_price = stats.t.pdf(r_grid, df=dist_df_val, loc=dist_loc, scale=dist_scale) / price_grid
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=price_grid,
+            y=pdf_price,
+            mode="lines",
+            name="Densidad predictiva GARCH-t",
+            line={"color": "#1d4ed8", "width": 2.2},
+            hovertemplate="Nivel: $%{x:,.2f} CLP/USD<extra></extra>",
+        )
+    )
+
+    tail_mask = price_grid >= threshold_price_clp
+    if np.any(tail_mask):
+        fig.add_trace(
+            go.Scatter(
+                x=price_grid[tail_mask],
+                y=pdf_price[tail_mask],
+                mode="lines",
+                fill="tozeroy",
+                fillcolor="rgba(220, 38, 38, 0.24)",
+                line={"width": 0},
+                name=f"P(USD/CLP > {format_clp(threshold_price_clp, decimals=0)}) = "
+                f"{prob_exceed * 100:.1f}%",
+                hoverinfo="skip",
+            )
+        )
+
+    fig.add_vline(
+        x=reference_price_clp,
+        line_dash="dash",
+        line_color="#475569",
+        annotation_text=f"Hoy: {format_clp(reference_price_clp, decimals=2)}",
+        annotation_position="top left",
+    )
+    fig.add_vline(
+        x=threshold_price_clp,
+        line_dash="solid",
+        line_color="#dc2626",
+        annotation_text=f"Umbral: {format_clp(threshold_price_clp, decimals=2)}",
+        annotation_position="top right",
+    )
+
+    fig.update_layout(
+        title=(
+            f"Distribución explícita Student-t a h = {horizon_obs} obs. "
+            f"(probabilidad de superar umbral: {prob_exceed * 100:.1f}%)"
+        ),
+        xaxis_title="Tipo de cambio proyectado (CLP/USD)",
+        yaxis_title="Densidad relativa",
+        xaxis={"tickprefix": "$", "separatethousands": True},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+        margin={"t": 75, "r": 20, "b": 45, "l": 65},
+        height=350,
+    )
+    return fig
+
+
+def build_calibration_curve_chart(
+    calibration_df: pd.DataFrame,
+    *,
+    split_label: str,
+    shock_threshold_pct: float,
+) -> go.Figure:
+    """Grafica curva de calibración (reliability diagram) para alertas de shock."""
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=[0.0, 1.0],
+            y=[0.0, 1.0],
+            mode="lines",
+            name="Calibración perfecta",
+            line={"color": "#64748b", "dash": "dash", "width": 1.5},
+            hoverinfo="skip",
+        )
+    )
+
+    palette = ["#1d4ed8", "#d97706", "#0f766e", "#7c3aed"]
+    for idx, (model_name, grp) in enumerate(calibration_df.groupby("model_name", sort=True)):
+        ordered = grp.sort_values("mean_predicted_prob")
+        hover_text = [
+            (
+                f"<b>{model_name}</b><br>"
+                f"Prob. predicha media: {row.mean_predicted_prob * 100:.1f}%<br>"
+                f"Frecuencia observada: {row.observed_frequency * 100:.1f}%<br>"
+                f"Observaciones en bin: {int(row.n_obs)}"
+            )
+            for row in ordered.itertuples(index=False)
+        ]
+        fig.add_trace(
+            go.Scatter(
+                x=ordered["mean_predicted_prob"],
+                y=ordered["observed_frequency"],
+                mode="lines+markers",
+                name=str(model_name),
+                line={"color": palette[idx % len(palette)], "width": 2.2},
+                marker={"size": 8},
+                hovertemplate="%{customdata}<extra></extra>",
+                customdata=hover_text,
+            )
+        )
+
+    max_axis = min(
+        1.0,
+        max(
+            0.55,
+            float(
+                max(
+                    calibration_df["mean_predicted_prob"].max(),
+                    calibration_df["observed_frequency"].max(),
+                )
+            )
+            + 0.08,
+        ),
+    )
+    fig.update_layout(
+        title=(
+            f"Curva de calibración — |retorno a 5 obs.| > "
+            f"{shock_threshold_pct:.1f}% ({split_label})"
+        ),
+        xaxis_title="Probabilidad predicha promedio",
+        yaxis_title="Frecuencia empírica observada",
+        xaxis={"range": [0, max_axis], "tickformat": ".0%"},
+        yaxis={"range": [0, max_axis], "tickformat": ".0%"},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+        margin={"t": 75, "r": 20, "b": 45, "l": 65},
+        height=370,
+    )
+    return fig
+
+
+def build_feature_importance_chart(
+    importance_df: pd.DataFrame,
+    *,
+    horizon_obs: int,
+    top_n: int = 12,
+) -> go.Figure:
+    """Grafica importancias descriptivas (ganancia normalizada) de LightGBM cuantílico."""
+    top = (
+        importance_df.sort_values("importance_normalized", ascending=False)
+        .head(top_n)
+        .sort_values("importance_normalized", ascending=True)
+    )
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=top["importance_normalized"] * 100.0,
+                y=top["feature_name"],
+                orientation="h",
+                marker_color="#2563eb",
+                hovertemplate="<b>%{y}</b><br>Ganancia relativa: %{x:.1f}%<extra></extra>",
+            )
+        ]
+    )
+    fig.update_layout(
+        title=(
+            f"Top {len(top)} variables por ganancia relativa en LightGBM "
+            f"(h = {horizon_obs} obs. — descriptivo, no causal)"
+        ),
+        xaxis_title="Participación en ganancia total (%)",
+        yaxis_title="Variable causal",
+        xaxis={"ticksuffix": "%"},
+        margin={"t": 65, "r": 20, "b": 45, "l": 150},
+        height=380,
+        showlegend=False,
     )
     return fig

@@ -1,22 +1,35 @@
-"""Smoke tests deterministas de las páginas Streamlit (Etapas 0 y 1)."""
+"""Smoke tests deterministas de las páginas Streamlit (Etapas 0 a 3)."""
 
 from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from radar_dolar.evaluation import TournamentConfig, run_benchmark_backtest
+from radar_dolar.evaluation import (
+    ForecastConfig,
+    TournamentConfig,
+    run_benchmark_backtest,
+    run_probabilistic_backtest,
+)
+from radar_dolar.forecasts import LightGBMQuantileConfig, ShockClassifierConfig
 from radar_dolar.ingestion import FetchOutcome
-from radar_dolar.pipelines import HistoryLoadOutcome, TournamentLoadOutcome
+from radar_dolar.pipelines import (
+    ForecastArtifacts,
+    ForecastLoadOutcome,
+    HistoryLoadOutcome,
+    TournamentLoadOutcome,
+)
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 HOME_PATH = ROOT_DIR / "app" / "Home.py"
 HISTORIA_PATH = ROOT_DIR / "app" / "pages" / "1_Historia.py"
 TORNEO_PATH = ROOT_DIR / "app" / "pages" / "2_Torneo.py"
+PRONOSTICO_PATH = ROOT_DIR / "app" / "pages" / "3_Pronostico.py"
 
 
 def test_home_app_renders_cleanly_in_manual_mode(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -176,3 +189,80 @@ def test_torneo_page_renders_metrics_and_curves(monkeypatch: pytest.MonkeyPatch)
     assert len(at.title) == 1
     assert "Torneo retrospectivo de benchmarks" in at.title[0].value
     assert len(at.dataframe) >= 1
+
+
+def test_pronostico_page_renders_forecasts_thresholds_and_alerts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rng = np.random.default_rng(17)
+    dates = pd.bdate_range("2024-01-02", periods=220).date
+    prices = 950.0 * np.exp(np.cumsum(rng.normal(0.0, 0.011, size=len(dates))))
+    df = pd.DataFrame(
+        {
+            "series_id": "F073.TCO.PRE.Z.D",
+            "observation_date": dates,
+            "value": prices,
+            "unit": "CLP/USD",
+            "source": "BCCh",
+            "version": "v_smoke_e3",
+        }
+    )
+    cfg = ForecastConfig(
+        forecast_id="forecast_smoke",
+        horizons_obs=(1, 5),
+        rolling_window_obs=60,
+        min_warmup_obs=60,
+        refit_step_obs=30,
+        development_end_date=dates[165],
+        shock_horizon_obs=5,
+        shock_threshold_return=0.018,
+        lgbm_config=LightGBMQuantileConfig(n_estimators=20, min_child_samples=15, random_state=42),
+        shock_config=ShockClassifierConfig(n_estimators=20, min_child_samples=15, random_state=42),
+    )
+    result = run_probabilistic_backtest(df, config=cfg, data_version="v_smoke_e3")
+    manifest = {
+        "forecast_id": cfg.forecast_id,
+        "data_version": "v_smoke_e3",
+        "generated_at_santiago": "2026-12-08T21:30:00-03:00",
+        "timezone": "America/Santiago",
+        "latest_cutoff_date": str(result.latest_forecasts_df["cutoff_date"].iloc[0]),
+        "latest_reference_price_clp": float(
+            result.latest_forecasts_df["reference_price_clp"].iloc[0]
+        ),
+        "config": cfg.to_dict(),
+        "embargo_counts": {str(k): v for k, v in result.embargo_counts.items()},
+        "crossing_summary": result.crossing_summary,
+        "shock_decision_thresholds_dev": result.shock_decision_thresholds,
+        "matured_predictions": int(result.predictions_df["is_matured"].sum()),
+    }
+    artifacts = ForecastArtifacts(
+        predictions_df=result.predictions_df,
+        metrics_overall_df=result.metrics_overall_df,
+        metrics_by_year_df=result.metrics_by_year_df,
+        latest_forecasts_df=result.latest_forecasts_df,
+        shock_predictions_df=result.shock_predictions_df,
+        shock_metrics_df=result.shock_metrics_df,
+        shock_calibration_df=result.shock_calibration_df,
+        distribution_calibration_df=result.distribution_calibration_df,
+        feature_importance_df=result.feature_importance_df,
+        benchmark_comparison_df=result.benchmark_comparison_df,
+        manifest=manifest,
+    )
+
+    monkeypatch.setattr(
+        "radar_dolar.pipelines.get_forecasts_with_fallback",
+        lambda **_: ForecastLoadOutcome(
+            artifacts=artifacts,
+            mode="precomputed",
+            message="Artefactos deterministas de prueba.",
+        ),
+    )
+
+    at = AppTest.from_file(str(PRONOSTICO_PATH), default_timeout=20)
+    at.run()
+
+    assert not at.exception
+    assert len(at.title) == 1
+    assert "Pronóstico probabilístico y alertas USD/CLP" in at.title[0].value
+    assert len(at.metric) >= 7
+    assert len(at.dataframe) >= 4
