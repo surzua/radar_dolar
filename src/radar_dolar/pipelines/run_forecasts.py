@@ -225,9 +225,25 @@ def get_forecasts_with_fallback(
     timezone: str = DEFAULT_TIMEZONE,
     cutoff_hour: int = DEFAULT_CUTOFF_HOUR,
     force_recompute: bool = False,
+    allow_live_retrain: bool = True,
 ) -> ForecastLoadOutcome:
     """Sirve artefactos precalculados vigentes o ejecuta el backtest probabilístico."""
     cfg = config or load_forecast_config()
+    cached = load_forecast_artifacts(artifacts_dir=artifacts_dir)
+
+    # En la app pública (allow_live_retrain=False), si existen artefactos precalculados y no se
+    # solicitó recálculo explícito, se sirven sin reentrenar en cada visita (Sección 12 roadmap).
+    if not force_recompute and not allow_live_retrain and cached is not None:
+        cached_date = cached.manifest.get("latest_cutoff_date", "n/d")
+        return ForecastLoadOutcome(
+            artifacts=cached,
+            mode="precomputed",
+            message=(
+                f"Artefactos precalculados servidos al instante (corte {cached_date}). "
+                "Pulsa «Recalcular modelos» o ejecuta el CLI para actualizar con nuevos datos."
+            ),
+        )
+
     history_outcome = get_usd_clp_history_with_fallback(
         credentials=credentials,
         series_id=cfg.series_id,
@@ -237,8 +253,6 @@ def get_forecasts_with_fallback(
         timezone=timezone,
         cutoff_hour=cutoff_hour,
     )
-
-    cached = load_forecast_artifacts(artifacts_dir=artifacts_dir)
 
     if history_outcome.df is not None and not history_outcome.df.empty:
         data_version = str(history_outcome.metadata.get("version", "local_series"))

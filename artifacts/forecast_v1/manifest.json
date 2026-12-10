@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "forecast_id": "forecast_v1",
+  "data_version": "v20261209T004519Z",
+  "generated_at_utc": "2026-12-09T00:46:02.819291+00:00",
+  "generated_at_santiago": "2026-12-08T21:46:02.819291-03:00",
+  "timezone": "America/Santiago",
+  "latest_cutoff_date": "2026-12-07",
+  "latest_reference_price_clp": 1035.9,
+  "config": {
+    "forecast_id": "forecast_v1",
+    "series_id": "F073.TCO.PRE.Z.D",
+    "horizons_obs": [
+      1,
+      5,
+      20
+    ],
+    "quantiles": [
+      0.1,
+      0.5,
+      0.9
+    ],
+    "rolling_window_obs": 252,
+    "min_warmup_obs": 252,
+    "refit_step_obs": 21,
+    "max_train_window_obs": 0,
+    "development_end_date": "2024-12-31",
+    "shock_horizon_obs": 5,
+    "shock_threshold_return": 0.02,
+    "lgbm_config": {
+      "n_estimators": 100,
+      "learning_rate": 0.05,
+      "num_leaves": 8,
+      "max_depth": 3,
+      "min_child_samples": 30,
+      "subsample": 0.8,
+      "subsample_freq": 1,
+      "colsample_bytree": 0.8,
+      "reg_lambda": 5.0,
+      "random_state": 42
+    },
+    "shock_config": {
+      "n_estimators": 80,
+      "learning_rate": 0.05,
+      "num_leaves": 8,
+      "max_depth": 3,
+      "min_child_samples": 25,
+      "subsample": 0.8,
+      "subsample_freq": 1,
+      "colsample_bytree": 0.8,
+      "reg_lambda": 5.0,
+      "calibration_fraction": 0.25,
+      "random_state": 42
+    }
+  },
+  "embargo_counts": {
+    "1": 1,
+    "5": 5,
+    "20": 20
+  },
+  "crossing_summary": {
+    "correction_method": "Reordenamiento monótono (quantile rearrangement, Chernozhukov et al. 2010): q10 <= q50 <= q90.",
+    "by_model": {
+      "garch_t_volatility": {
+        "crossings_detected": 0,
+        "total_forecasts": 8137,
+        "crossing_rate_pct": 0.0
+      },
+      "lgbm_quantile": {
+        "crossings_detected": 35,
+        "total_forecasts": 8137,
+        "crossing_rate_pct": 0.43
+      },
+      "naive_zero_return": {
+        "crossings_detected": 0,
+        "total_forecasts": 8137,
+        "crossing_rate_pct": 0.0
+      },
+      "rolling_median_empirical": {
+        "crossings_detected": 0,
+        "total_forecasts": 8137,
+        "crossing_rate_pct": 0.0
+      }
+    }
+  },
+  "shock_decision_thresholds_dev": {
+    "empirical_shock_rate": 0.225,
+    "garch_t_volatility": 0.175,
+    "lgbm_shock_calibrated": 0.225,
+    "logistic_shock_calibrated": 0.15
+  },
+  "total_predictions": 32548,
+  "matured_predictions": 32444,
+  "feature_catalog_count": 30
+}

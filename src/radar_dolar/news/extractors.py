@@ -14,11 +14,11 @@ import json
 import os
 import re
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from urllib.parse import urlparse
 
 import pandas as pd
@@ -101,6 +101,111 @@ def _extract_json_object(raw_text: str) -> dict[str, Any]:
             return parsed
     msg = "La respuesta del modelo no contiene un objeto JSON válido."
     raise ValueError(msg)
+
+
+def _clean_opt_str(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+@dataclass(frozen=True)
+class LLMSettings:
+    """Configuración segura de backend LLM sin exponer claves en repr."""
+
+    backend: Literal["local_rule", "gemini", "openai_compatible"] = "local_rule"
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-2.0-flash"
+    llm_api_key: str | None = None
+    llm_base_url: str = "http://localhost:11434/v1"
+    llm_model: str = "qwen2.5:7b"
+
+    def __repr__(self) -> str:
+        return (
+            f"LLMSettings(backend={self.backend!r}, "
+            f"active_model={self.active_model_label!r}, "
+            f"uses_third_party={self.uses_third_party!r})"
+        )
+
+    @property
+    def active_model_label(self) -> str:
+        if self.backend == "gemini":
+            return self.gemini_model
+        if self.backend == "openai_compatible":
+            return self.llm_model
+        return "local_rule_baseline_v1"
+
+    @property
+    def uses_third_party(self) -> bool:
+        if self.backend == "gemini":
+            return True
+        if self.backend == "openai_compatible":
+            return not _is_localhost_url(self.llm_base_url)
+        return False
+
+    @classmethod
+    def from_mapping(cls, source: Mapping[str, Any] | None = None) -> LLMSettings:
+        """Resuelve configuración LLM desde entorno o ``st.secrets`` con prioridad explícita.
+
+        Orden de resolución cuando ``LLM_BACKEND`` no se fija manualmente (o es ``auto``):
+        1. ``gemini`` si existe ``GEMINI_API_KEY`` o ``GOOGLE_API_KEY``.
+        2. ``openai_compatible`` si existe ``LLM_API_KEY``, ``OPENAI_API_KEY`` o ``LLM_BASE_URL``.
+        3. ``local_rule`` (costo $0, determinista, sin envío a terceros).
+        """
+        data = os.environ if source is None else source
+        explicit = (_clean_opt_str(data.get("LLM_BACKEND")) or "auto").lower()
+        gemini_key = _clean_opt_str(data.get("GEMINI_API_KEY")) or _clean_opt_str(
+            data.get("GOOGLE_API_KEY")
+        )
+        gemini_model = _clean_opt_str(data.get("GEMINI_MODEL")) or "gemini-2.0-flash"
+        llm_key = _clean_opt_str(data.get("LLM_API_KEY")) or _clean_opt_str(
+            data.get("OPENAI_API_KEY")
+        )
+        raw_base_url = _clean_opt_str(data.get("LLM_BASE_URL"))
+        llm_base_url = raw_base_url or "http://localhost:11434/v1"
+        llm_model = _clean_opt_str(data.get("LLM_MODEL")) or "qwen2.5:7b"
+
+        resolved_backend: Literal["local_rule", "gemini", "openai_compatible"]
+        if explicit in {"gemini", "gemini_api"} and gemini_key:
+            resolved_backend = "gemini"
+        elif explicit in {"openai_compatible", "ollama", "local_llm", "openai"}:
+            resolved_backend = "openai_compatible"
+        elif explicit in {"local_rule", "baseline", "rule"}:
+            resolved_backend = "local_rule"
+        elif gemini_key:
+            resolved_backend = "gemini"
+        elif llm_key or raw_base_url:
+            resolved_backend = "openai_compatible"
+        else:
+            resolved_backend = "local_rule"
+
+        return cls(
+            backend=resolved_backend,
+            gemini_api_key=gemini_key,
+            gemini_model=gemini_model,
+            llm_api_key=llm_key,
+            llm_base_url=llm_base_url,
+            llm_model=llm_model,
+        )
+
+    def build_extractor(self) -> BaseEventExtractor:
+        """Instancia el extractor correspondiente a esta configuración."""
+        if self.backend == "gemini":
+            if not self.gemini_api_key:
+                msg = "LLM_BACKEND='gemini' requiere GEMINI_API_KEY."
+                raise ValueError(msg)
+            return GeminiAPIExtractor(
+                api_key=self.gemini_api_key,
+                model_version=self.gemini_model,
+            )
+        if self.backend == "openai_compatible":
+            return OpenAICompatibleLLMExtractor(
+                base_url=self.llm_base_url,
+                model_version=self.llm_model,
+                api_key=self.llm_api_key,
+            )
+        return LocalRuleBaselineExtractor()
 
 
 def _is_localhost_url(url: str) -> bool:

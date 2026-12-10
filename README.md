@@ -80,7 +80,9 @@ uv run pre-commit install
 
 - **URL pública:** https://radar-dolar.streamlit.app/
 - **Archivo de entrada:** `app/Home.py` en la rama `main`.
-- **Secretos:** configurar `BCCH_TOKEN` (o `BCCH_USER` y `BCCH_PASSWORD`) en **App settings → Secrets** siguiendo [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example).
+- **Dependencias de sistema:** [packages.txt](packages.txt) declara `libgomp1` para `lightgbm` en Linux.
+- **Artefactos precalculados:** `artifacts/tournament_v1/`, `artifacts/forecast_v1/`, `artifacts/ablation_v1/` y `artifacts/prospective_ledger/` se sirven directamente sin reentrenar modelos ni gastar cuota LLM en cada visita.
+- **Secretos:** configurar `BCCH_TOKEN` (o `BCCH_USER` y `BCCH_PASSWORD`) —y opcionalmente `GEMINI_API_KEY` / `LLM_API_KEY` para recálculos manuales de Etapa 5— en **App settings → Secrets** siguiendo [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example).
 
 ## Estructura actual
 

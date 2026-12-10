@@ -62,6 +62,7 @@ def _load_forecast_outcome(
         timezone=DEFAULT_SETTINGS.timezone,
         cutoff_hour=DEFAULT_SETTINGS.cutoff_hour,
         force_recompute=force_recompute,
+        allow_live_retrain=force_recompute,
     )
 
 

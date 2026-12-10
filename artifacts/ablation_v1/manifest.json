@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "ablation_id": "ablation_v1",
+  "data_version": "v20261210T001432Z",
+  "latest_series_date": "2026-12-09",
+  "generated_at_utc": "2026-12-10T00:15:51.819099+00:00",
+  "generated_at_santiago": "2026-12-09T21:15:51.819099-03:00",
+  "timezone": "America/Santiago",
+  "config": {
+    "ablation_id": "ablation_v1",
+    "series_id": "F073.TCO.PRE.Z.D",
+    "prompt_version": "extraction_v1",
+    "prompt_path": "configs/prompts/extraction_v1.md",
+    "horizons_obs": [
+      1,
+      5,
+      20
+    ],
+    "quantiles": [
+      0.1,
+      0.5,
+      0.9
+    ],
+    "rolling_window_obs": 252,
+    "min_warmup_obs": 252,
+    "refit_step_obs": 21,
+    "development_end_date": "2024-12-31",
+    "shock_horizon_obs": 5,
+    "shock_threshold_return": 0.02,
+    "bootstrap_replicates": 400,
+    "bootstrap_seed": 42,
+    "manual_extractions_path": "data/events/extractions_manual.jsonl",
+    "audit_sample_path": "data/events/audit_sample_v1.jsonl",
+    "prospective_ledger_path": "artifacts/prospective_ledger/frozen_extractions.jsonl",
+    "max_llm_batch_size": 50,
+    "max_llm_cost_usd": 0.5,
+    "allowed_third_party_sources": [
+      "fed_fomc_curated",
+      "fed_monetary_rss",
+      "fed_speeches_rss"
+    ],
+    "lgbm_config": {
+      "n_estimators": 100,
+      "learning_rate": 0.05,
+      "num_leaves": 8,
+      "max_depth": 3,
+      "min_child_samples": 30,
+      "subsample": 0.8,
+      "subsample_freq": 1,
+      "colsample_bytree": 0.8,
+      "reg_lambda": 5.0,
+      "random_state": 42
+    },
+    "shock_config": {
+      "n_estimators": 80,
+      "learning_rate": 0.05,
+      "num_leaves": 8,
+      "max_depth": 3,
+      "min_child_samples": 25,
+      "subsample": 0.8,
+      "subsample_freq": 1,
+      "colsample_bytree": 0.8,
+      "reg_lambda": 5.0,
+      "calibration_fraction": 0.25,
+      "random_state": 42
+    }
+  },
+  "embargo_counts": {
+    "1": 1,
+    "5": 5,
+    "20": 20
+  },
+  "retrospective_warning": "Advertencia sobre conocimiento posterior: los modelos de lenguaje preentrenados pueden contener memoria de episodios históricos, por lo que una mejora retrospectiva no demuestra disponibilidad real de la señal en tiempo real. La validación estricta requiere acumular observaciones en el registro prospectivo congelado antes del cierre.",
+  "extraction": {
+    "backend_name": "local_rule_baseline",
+    "model_version": "local_rule_baseline_v1",
+    "prompt_version": "extraction_v1",
+    "prompt_sha256": "6a40a06e92f9b8b4",
+    "total_attempted": 110,
+    "succeeded": 110,
+    "failed": 0,
+    "skipped_license": 0,
+    "extraction_rate_pct": 100.0,
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "total_cost_usd": 0.0,
+    "avg_latency_ms": 0.03
+  },
+  "audit": {
+    "n_audited": 24,
+    "topic_agreement_pct": 91.67,
+    "topic_cohens_kappa": 0.857,
+    "direction_agreement_pct": 95.83,
+    "direction_cohens_kappa": 0.934,
+    "date_accuracy_pct": 100.0,
+    "ambiguous_cases_count": 6
+  },
+  "prospective_ledger": {
+    "ledger_path": "artifacts/prospective_ledger/frozen_extractions.jsonl",
+    "newly_frozen_count": 0,
+    "total_frozen_entries": 110
+  }
+}

@@ -18,7 +18,10 @@ from components.charts import (  # noqa: E402
     build_ablation_delta_chart,
     build_audit_confidence_chart,
 )
-from components.credentials import resolve_bcch_credentials  # noqa: E402
+from components.credentials import (  # noqa: E402
+    resolve_bcch_credentials,
+    resolve_llm_settings,
+)
 from radar_dolar.config import DEFAULT_SETTINGS  # noqa: E402
 from radar_dolar.evaluation import load_ablation_config  # noqa: E402
 from radar_dolar.ingestion import BCChCredentials  # noqa: E402
@@ -27,6 +30,7 @@ from radar_dolar.news import (  # noqa: E402
     HORIZON_LABELS,
     REVIEW_STATUS_LABELS,
     TOPIC_LABELS,
+    LLMSettings,
 )
 from radar_dolar.pipelines import (  # noqa: E402
     AblationLoadOutcome,
@@ -52,17 +56,33 @@ def _load_ablation_outcome(
     token: str | None,
     user: str | None,
     password: str | None,
+    llm_backend: str,
+    gemini_api_key: str | None,
+    gemini_model: str,
+    llm_api_key: str | None,
+    llm_base_url: str,
+    llm_model: str,
     force_recompute: bool = False,
 ) -> AblationLoadOutcome:
     creds = BCChCredentials(token=token, user=user, password=password)
+    llm_cfg = LLMSettings(
+        backend=llm_backend,  # type: ignore[arg-type]
+        gemini_api_key=gemini_api_key,
+        gemini_model=gemini_model,
+        llm_api_key=llm_api_key,
+        llm_base_url=llm_base_url,
+        llm_model=llm_model,
+    )
     cfg = load_ablation_config()
     return get_ablation_with_fallback(
         credentials=creds,
         config=cfg,
-        backend="local_rule",
+        backend="auto",
+        llm_settings=llm_cfg,
         timezone=DEFAULT_SETTINGS.timezone,
         cutoff_hour=DEFAULT_SETTINGS.cutoff_hour,
         force_recompute=force_recompute,
+        allow_live_retrain=force_recompute,
     )
 
 
@@ -82,6 +102,7 @@ def main() -> None:
     )
 
     creds = resolve_bcch_credentials()
+    llm_settings = resolve_llm_settings()
     h_col, btn_col = st.columns([5, 1])
     recompute = False
     with btn_col:
@@ -91,7 +112,18 @@ def main() -> None:
     with h_col:
         st.subheader("1. Trazabilidad de versiones, coste y advertencia retrospectiva")
 
-    outcome = _load_ablation_outcome(creds.token, creds.user, creds.password, recompute)
+    outcome = _load_ablation_outcome(
+        creds.token,
+        creds.user,
+        creds.password,
+        llm_settings.backend,
+        llm_settings.gemini_api_key,
+        llm_settings.gemini_model,
+        llm_settings.llm_api_key,
+        llm_settings.llm_base_url,
+        llm_settings.llm_model,
+        recompute,
+    )
     if outcome.artifacts is None:
         detail = f" Detalle técnico: `{outcome.error_detail}`." if outcome.error_detail else ""
         st.info(f"**Experimento no disponible** — {outcome.message}{detail}")
@@ -130,7 +162,9 @@ def main() -> None:
     m4.metric("Coste estimado del lote", f"${float(ext_meta.get('total_cost_usd', 0.0)):.4f} USD")
 
     st.caption(
-        f"Backend: `{ext_meta.get('backend_name', 'n/d')}` · "
+        f"Backend del artefacto: `{ext_meta.get('backend_name', 'n/d')}` · "
+        f"Backend detectado en este entorno: `{llm_settings.backend}` "
+        f"(`{llm_settings.active_model_label}`) · "
         f"Bloqueados por licencia terceros: `{ext_meta.get('skipped_license', 0)}` · "
         f"Fallos de validación/red: `{ext_meta.get('failed', 0)}` · "
         f"Tokens in/out: `{ext_meta.get('total_input_tokens', 0)} / "

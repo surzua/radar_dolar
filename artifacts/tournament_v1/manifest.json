@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "tournament_id": "tournament_v1",
+  "data_version": "v20261209T001656Z",
+  "generated_at_utc": "2026-12-09T00:16:57.493399+00:00",
+  "generated_at_santiago": "2026-12-08T21:16:57.493399-03:00",
+  "timezone": "America/Santiago",
+  "config": {
+    "tournament_id": "tournament_v1",
+    "series_id": "F073.TCO.PRE.Z.D",
+    "horizons_obs": [
+      1,
+      5,
+      20
+    ],
+    "quantiles": [
+      0.1,
+      0.5,
+      0.9
+    ],
+    "rolling_window_obs": 252,
+    "min_warmup_obs": 252,
+    "development_end_date": "2024-12-31"
+  },
+  "embargo_counts": {
+    "1": 1,
+    "5": 5,
+    "20": 20
+  },
+  "total_predictions": 16274,
+  "matured_predictions": 16222
+}

@@ -133,6 +133,20 @@ def test_save_load_and_precomputed_reuse_roundtrip(
     assert outcome.mode == "precomputed"
     assert outcome.artifacts is not None
 
+    # Verificar que allow_live_retrain=False sirve artefactos sin llamar a la API BCCh
+    monkeypatch.setattr(
+        "radar_dolar.pipelines.run_forecasts.get_usd_clp_history_with_fallback",
+        lambda **_: pytest.fail("No debería consultar BCCh ni reentrenar en modo precomputed."),
+    )
+    fast_outcome = get_forecasts_with_fallback(
+        config=cfg,
+        artifacts_dir=artifacts_dir,
+        force_recompute=False,
+        allow_live_retrain=False,
+    )
+    assert fast_outcome.mode == "precomputed"
+    assert fast_outcome.artifacts is not None
+
 
 def test_load_frozen_forecast_toml_config() -> None:
     cfg = load_forecast_config(Path("configs/forecast_v1.toml"))

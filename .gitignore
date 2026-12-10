@@ -51,6 +51,15 @@ data/processed/*
 !data/processed/.gitkeep
 artifacts/*
 !artifacts/.gitkeep
+!artifacts/tournament_v1/
+!artifacts/tournament_v1/*
+!artifacts/forecast_v1/
+!artifacts/forecast_v1/*
+!artifacts/ablation_v1/
+!artifacts/ablation_v1/*
+!artifacts/prospective_ledger/
+!artifacts/prospective_ledger/*
+artifacts/**/.*.tmp
 
 # Notebooks
 .ipynb_checkpoints/

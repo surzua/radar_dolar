@@ -26,6 +26,7 @@ from radar_dolar.news import (
     BaseEventExtractor,
     ExtractionBatchResult,
     GeminiAPIExtractor,
+    LLMSettings,
     LocalRuleBaselineExtractor,
     OpenAICompatibleLLMExtractor,
     compute_extraction_audit_metrics,
@@ -88,14 +89,32 @@ class AblationLoadOutcome:
     error_detail: str | None = None
 
 
-def resolve_extractor(backend: str = "local_rule") -> BaseEventExtractor:
-    """Instancia el backend de extracción solicitado de forma explícita."""
+def resolve_extractor(
+    backend: str = "auto",
+    *,
+    llm_settings: LLMSettings | None = None,
+) -> BaseEventExtractor:
+    """Instancia el backend de extracción solicitado o autodetectado por entorno/secretos."""
     key = backend.strip().lower()
+    if key == "auto":
+        settings = llm_settings or LLMSettings.from_mapping()
+        return settings.build_extractor()
     if key in {"local_rule", "baseline", "rule"}:
         return LocalRuleBaselineExtractor()
     if key in {"gemini", "gemini_api"}:
+        if llm_settings is not None and llm_settings.gemini_api_key:
+            return GeminiAPIExtractor(
+                api_key=llm_settings.gemini_api_key,
+                model_version=llm_settings.gemini_model,
+            )
         return GeminiAPIExtractor.from_env()
     if key in {"openai_compatible", "ollama", "local_llm", "openai"}:
+        if llm_settings is not None:
+            return OpenAICompatibleLLMExtractor(
+                base_url=llm_settings.llm_base_url,
+                model_version=llm_settings.llm_model,
+                api_key=llm_settings.llm_api_key,
+            )
         return OpenAICompatibleLLMExtractor.from_env()
     msg = f"Backend de extractor no reconocido: {backend!r}"
     raise ValueError(msg)
@@ -238,7 +257,8 @@ def get_ablation_with_fallback(
     credentials: BCChCredentials | None = None,
     *,
     config: AblationConfig | None = None,
-    backend: str = "local_rule",
+    backend: str = "auto",
+    llm_settings: LLMSettings | None = None,
     extractor: BaseEventExtractor | None = None,
     raw_dir: Path = DEFAULT_RAW_DIR,
     processed_dir: Path = DEFAULT_PROCESSED_DIR,
@@ -248,9 +268,26 @@ def get_ablation_with_fallback(
     fetch_live_feeds: bool = True,
     freeze_prospective: bool = True,
     force_recompute: bool = False,
+    allow_live_retrain: bool = True,
 ) -> AblationLoadOutcome:
     """Sirve artefactos precalculados vigentes o ejecuta el experimento Ablation de Etapa 5."""
     cfg = config or load_ablation_config()
+    cached = load_ablation_artifacts(artifacts_dir=artifacts_dir)
+
+    # En visitas normales de Streamlit (allow_live_retrain=False), servir artefactos precalculados
+    # evita reentrenar LightGBM ni consumir cuota LLM de terceros en cada visita.
+    if not force_recompute and not allow_live_retrain and cached is not None:
+        ext_model = cached.manifest.get("extraction", {}).get("model_version", "n/d")
+        cached_date = cached.manifest.get("latest_series_date", "n/d")
+        return AblationLoadOutcome(
+            artifacts=cached,
+            mode="precomputed",
+            message=(
+                f"Artefactos precalculados servidos al instante (modelo `{ext_model}`, "
+                f"corte {cached_date})."
+            ),
+        )
+
     history_outcome = get_usd_clp_history_with_fallback(
         credentials=credentials,
         series_id=cfg.series_id,
@@ -260,7 +297,6 @@ def get_ablation_with_fallback(
         timezone=timezone,
         cutoff_hour=cutoff_hour,
     )
-    cached = load_ablation_artifacts(artifacts_dir=artifacts_dir)
 
     if history_outcome.df is not None and not history_outcome.df.empty:
         latest_date = pd.to_datetime(history_outcome.df["observation_date"]).dt.date.max()
@@ -310,7 +346,7 @@ def get_ablation_with_fallback(
             )
 
         prompt_text, prompt_sha = load_prompt_template(cfg.prompt_path)
-        active_extractor = extractor or resolve_extractor(backend)
+        active_extractor = extractor or resolve_extractor(backend, llm_settings=llm_settings)
         manual_overrides = load_manual_extractions(cfg.manual_extractions_path)
 
         batch_res = run_extraction_batch(

@@ -14,6 +14,7 @@ import requests
 from radar_dolar.news import (
     GeminiAPIExtractor,
     HumanAuditAnnotation,
+    LLMSettings,
     LocalRuleBaselineExtractor,
     OpenAICompatibleLLMExtractor,
     compute_cohens_kappa,
@@ -211,3 +212,34 @@ def test_cohens_kappa_and_annotation_validation() -> None:
         human_direction_hypothesis="ambiguous",
     )
     assert ann.date_extraction_ok is True
+
+
+def test_llm_settings_resolution_order_and_secret_masking() -> None:
+    # 1. Sin claves -> fallback determinista local sin costo
+    s_default = LLMSettings.from_mapping({})
+    assert s_default.backend == "local_rule"
+    assert s_default.uses_third_party is False
+    assert isinstance(s_default.build_extractor(), LocalRuleBaselineExtractor)
+
+    # 2. GEMINI_API_KEY presente -> autodetección Gemini y sin exponer clave en repr
+    s_gemini = LLMSettings.from_mapping(
+        {"GEMINI_API_KEY": "super-secret-key", "GEMINI_MODEL": "gemini-2.0-flash"}
+    )
+    assert s_gemini.backend == "gemini"
+    assert s_gemini.uses_third_party is True
+    assert "super-secret-key" not in repr(s_gemini)
+    assert isinstance(s_gemini.build_extractor(), GeminiAPIExtractor)
+
+    # 3. Ollama local vía LLM_BASE_URL -> openai_compatible sin terceros
+    s_ollama = LLMSettings.from_mapping(
+        {"LLM_BASE_URL": "http://localhost:11434/v1", "LLM_MODEL": "qwen2.5:7b"}
+    )
+    assert s_ollama.backend == "openai_compatible"
+    assert s_ollama.uses_third_party is False
+    assert isinstance(s_ollama.build_extractor(), OpenAICompatibleLLMExtractor)
+
+    # 4. Override explícito a local_rule aun con clave presente
+    s_forced = LLMSettings.from_mapping(
+        {"LLM_BACKEND": "local_rule", "GEMINI_API_KEY": "super-secret-key"}
+    )
+    assert s_forced.backend == "local_rule"

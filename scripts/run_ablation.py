@@ -32,9 +32,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--backend",
-        choices=["local_rule", "gemini", "openai_compatible"],
-        default="local_rule",
-        help="Backend extractor a emplear.",
+        choices=["auto", "local_rule", "gemini", "openai_compatible"],
+        default="auto",
+        help=(
+            "Backend extractor a emplear ('auto' detecta GEMINI_API_KEY / LLM_BASE_URL "
+            "y cae a baseline local sin costo)."
+        ),
     )
     parser.add_argument(
         "--artifacts-dir",
