@@ -25,6 +25,7 @@ max_items = 25
 timeout_seconds = 10.0
 license_note = "Comunicados oficiales de dominio público del Gobierno de EE. UU. (Board of Governors of the Federal Reserve System)."
 allow_excerpt = true
+allow_third_party_llm = true
 
 [[feeds]]
 source_id = "fed_speeches_rss"
@@ -37,3 +38,4 @@ max_items = 15
 timeout_seconds = 10.0
 license_note = "Discursos y testimonios oficiales públicos (Board of Governors of the Federal Reserve System)."
 allow_excerpt = true
+allow_third_party_llm = true

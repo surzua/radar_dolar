@@ -1,0 +1,213 @@
+"""Pruebas de extracción estructurada, licencias, auditoría y ledger prospectivo (Etapa 5)."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, date, datetime
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pandas as pd
+import pytest
+import requests
+
+from radar_dolar.news import (
+    GeminiAPIExtractor,
+    HumanAuditAnnotation,
+    LocalRuleBaselineExtractor,
+    OpenAICompatibleLLMExtractor,
+    compute_cohens_kappa,
+    compute_extraction_audit_metrics,
+    evaluate_prospective_ledger,
+    events_to_dataframe,
+    extractions_to_dataframe,
+    freeze_prospective_extractions,
+    load_curated_events,
+    load_human_audit_annotations,
+    load_prompt_template,
+    load_prospective_ledger,
+    run_extraction_batch,
+)
+
+
+def _sample_events_df() -> pd.DataFrame:
+    curated, invalid = load_curated_events(Path("data/events/curated_events.jsonl"))
+    assert invalid == 0
+    return events_to_dataframe(curated)
+
+
+def test_local_baseline_extractor_and_human_audit_concordance() -> None:
+    events_df = _sample_events_df()
+    prompt_text, prompt_sha = load_prompt_template(Path("configs/prompts/extraction_v1.md"))
+    extractor = LocalRuleBaselineExtractor()
+
+    batch = run_extraction_batch(
+        events_df,
+        extractor=extractor,
+        prompt_text=prompt_text,
+        prompt_version="extraction_v1",
+        prompt_sha256=prompt_sha,
+    )
+    assert batch.succeeded == len(events_df)
+    assert batch.failed == 0
+    assert batch.total_cost_usd == 0.0
+
+    ext_df = extractions_to_dataframe(batch.records)
+    annotations = load_human_audit_annotations(Path("data/events/audit_sample_v1.jsonl"))
+    assert len(annotations) == 24
+
+    audit = compute_extraction_audit_metrics(ext_df, annotations)
+    assert audit.n_audited == 24
+    assert 0.0 <= audit.topic_agreement_pct <= 100.0
+    assert 0.0 <= audit.direction_agreement_pct <= 100.0
+    assert audit.ambiguous_cases_count >= 1
+    assert not audit.confidence_calibration_df.empty
+
+
+def test_third_party_license_gate_blocks_unauthorized_sources() -> None:
+    events_df = _sample_events_df().head(6)
+    prompt_text, prompt_sha = load_prompt_template(Path("configs/prompts/extraction_v1.md"))
+
+    mock_resp = MagicMock()
+    mock_resp.raise_for_status.return_value = None
+    mock_resp.json.return_value = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "text": json.dumps(
+                                {
+                                    "topic": "politica_monetaria_fed",
+                                    "entities": ["FOMC", "Federal Reserve"],
+                                    "direction_hypothesis": "ambiguous",
+                                    "horizon": "short_5d",
+                                    "evidence_span": "Committee decided to maintain target range.",
+                                    "confidence": 0.65,
+                                }
+                            )
+                        }
+                    ]
+                }
+            }
+        ],
+        "usageMetadata": {"promptTokenCount": 120, "candidatesTokenCount": 45},
+    }
+    mock_session = MagicMock(spec=requests.Session)
+    mock_session.post.return_value = mock_resp
+
+    gemini = GeminiAPIExtractor(api_key="test-key", session=mock_session)
+    # Autorizar SOLO fed_fomc_curated -> cualquier otra fuente debe bloquearse por licencia
+    batch = run_extraction_batch(
+        events_df,
+        extractor=gemini,
+        prompt_text=prompt_text,
+        prompt_version="extraction_v1",
+        prompt_sha256=prompt_sha,
+        allowed_third_party_sources=("fed_fomc_curated",),
+    )
+
+    n_allowed = int((events_df["source_id"] == "fed_fomc_curated").sum())
+    n_blocked = len(events_df) - n_allowed
+    assert batch.succeeded == n_allowed
+    assert batch.skipped_license == n_blocked
+    assert batch.total_input_tokens == n_allowed * 120
+    assert batch.total_cost_usd > 0.0
+
+
+def test_openai_compatible_local_ollama_does_not_trigger_third_party_block() -> None:
+    events_df = _sample_events_df().head(2)
+    prompt_text, prompt_sha = load_prompt_template(Path("configs/prompts/extraction_v1.md"))
+
+    mock_resp = MagicMock()
+    mock_resp.raise_for_status.return_value = None
+    mock_resp.json.return_value = {
+        "choices": [
+            {
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "topic": "politica_monetaria_fed",
+                            "entities": ["FOMC"],
+                            "direction_hypothesis": "upward_usd",
+                            "horizon": "short_5d",
+                            "evidence_span": "Raise target range",
+                            "confidence": 0.7,
+                        }
+                    )
+                }
+            }
+        ],
+        "usage": {"prompt_tokens": 90, "completion_tokens": 35},
+    }
+    mock_session = MagicMock(spec=requests.Session)
+    mock_session.post.return_value = mock_resp
+
+    local_llm = OpenAICompatibleLLMExtractor(
+        base_url="http://localhost:11434/v1",
+        model_version="qwen2.5:7b",
+        session=mock_session,
+    )
+    assert local_llm.sends_to_third_party is False
+
+    batch = run_extraction_batch(
+        events_df,
+        extractor=local_llm,
+        prompt_text=prompt_text,
+        prompt_version="extraction_v1",
+        prompt_sha256=prompt_sha,
+        allowed_third_party_sources=(),
+    )
+    assert batch.succeeded == 2
+    assert batch.skipped_license == 0
+
+
+def test_prospective_ledger_is_append_only_and_evaluates_matured_vs_pending(tmp_path: Path) -> None:
+    events_df = _sample_events_df().head(3)
+    prompt_text, prompt_sha = load_prompt_template(Path("configs/prompts/extraction_v1.md"))
+    batch = run_extraction_batch(
+        events_df,
+        extractor=LocalRuleBaselineExtractor(),
+        prompt_text=prompt_text,
+        prompt_version="extraction_v1",
+        prompt_sha256=prompt_sha,
+    )
+
+    ledger_path = tmp_path / "frozen.jsonl"
+    n1, tot1 = freeze_prospective_extractions(
+        batch.records,
+        cutoff_date=date(2026, 11, 20),
+        ledger_path=ledger_path,
+        frozen_at_utc=datetime(2026, 11, 20, 21, 0, tzinfo=UTC),
+    )
+    assert n1 == 3
+    assert tot1 == 3
+
+    # Re-congelar los mismos registros NO debe duplicar entradas
+    n2, tot2 = freeze_prospective_extractions(
+        batch.records,
+        cutoff_date=date(2026, 11, 21),
+        ledger_path=ledger_path,
+    )
+    assert n2 == 0
+    assert tot2 == 3
+
+    entries = load_prospective_ledger(ledger_path)
+    dates = pd.bdate_range("2026-11-18", periods=10).date
+    series_df = pd.DataFrame(
+        {"observation_date": dates, "value": [950.0 + i * 2.0 for i in range(10)]}
+    )
+    eval_df = evaluate_prospective_ledger(entries, series_df, horizon_obs=5)
+    assert len(eval_df) == 3
+    assert (eval_df["status"] == "madurado_prospectivo").all()
+
+
+def test_cohens_kappa_and_annotation_validation() -> None:
+    assert compute_cohens_kappa(["a", "b", "a", "b"], ["a", "b", "a", "b"]) == pytest.approx(1.0)
+    assert compute_cohens_kappa(["a", "a", "b", "b"], ["b", "b", "a", "a"]) < 0.0
+    ann = HumanAuditAnnotation(
+        event_id="evt_test1",
+        human_topic="politica_monetaria_fed",
+        human_direction_hypothesis="ambiguous",
+    )
+    assert ann.date_extraction_ok is True

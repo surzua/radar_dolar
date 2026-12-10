@@ -16,6 +16,10 @@ from radar_dolar.features.probabilistic import (
     build_causal_feature_matrix,
     feature_catalog_to_dataframe,
 )
+from radar_dolar.features.textual import (
+    TEXTUAL_FEATURE_COLUMNS,
+    build_causal_textual_feature_matrix,
+)
 
 __all__ = [
     "ACTIVE_FEATURE_COLUMNS",
@@ -24,8 +28,10 @@ __all__ = [
     "HistorySummary",
     "MIN_FEATURE_HISTORY_OBS",
     "PLANNED_EXOGENOUS_SPECS",
+    "TEXTUAL_FEATURE_COLUMNS",
     "FeatureSpec",
     "build_causal_feature_matrix",
+    "build_causal_textual_feature_matrix",
     "compute_history_metrics",
     "feature_catalog_to_dataframe",
     "get_period_bounds",

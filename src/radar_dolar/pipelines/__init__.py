@@ -16,6 +16,15 @@ from radar_dolar.pipelines.ingest_events import (
     run_events_ingestion_pipeline,
     save_events_catalog,
 )
+from radar_dolar.pipelines.run_ablation import (
+    DEFAULT_ABLATION_ARTIFACTS_DIR,
+    AblationArtifacts,
+    AblationLoadOutcome,
+    get_ablation_with_fallback,
+    load_ablation_artifacts,
+    resolve_extractor,
+    save_ablation_artifacts,
+)
 from radar_dolar.pipelines.run_forecasts import (
     DEFAULT_FORECAST_ARTIFACTS_DIR,
     ForecastArtifacts,
@@ -33,6 +42,9 @@ from radar_dolar.pipelines.run_tournament import (
 )
 
 __all__ = [
+    "AblationArtifacts",
+    "AblationLoadOutcome",
+    "DEFAULT_ABLATION_ARTIFACTS_DIR",
     "DEFAULT_ARTIFACTS_DIR",
     "DEFAULT_FORECAST_ARTIFACTS_DIR",
     "DEFAULT_HISTORY_START_DATE",
@@ -43,16 +55,20 @@ __all__ = [
     "ForecastLoadOutcome",
     "HistoryLoadOutcome",
     "TournamentLoadOutcome",
+    "get_ablation_with_fallback",
     "get_events_with_fallback",
     "get_forecasts_with_fallback",
     "get_tournament_with_fallback",
     "get_usd_clp_history_with_fallback",
+    "load_ablation_artifacts",
     "load_forecast_artifacts",
     "load_processed_events",
     "load_processed_history",
     "load_tournament_artifacts",
+    "resolve_extractor",
     "run_bcch_history_pipeline",
     "run_events_ingestion_pipeline",
+    "save_ablation_artifacts",
     "save_events_catalog",
     "save_forecast_artifacts",
     "save_tournament_artifacts",

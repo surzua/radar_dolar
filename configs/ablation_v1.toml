@@ -1,0 +1,36 @@
+# Configuración congelada de Etapa 5 — LLM como extractor y experimento Ablation (v1)
+# Fija prompt, reglas de licencia, cortes temporales y parámetros de bootstrap antes de evaluar holdout.
+
+ablation_id = "ablation_v1"
+series_id = "F073.TCO.PRE.Z.D"
+prompt_version = "extraction_v1"
+prompt_path = "configs/prompts/extraction_v1.md"
+
+# Mismo protocolo cronológico y embargo que Etapas 2 y 3 (prohibido hacer tuning en holdout)
+horizons_obs = [1, 5, 20]
+quantiles = [0.10, 0.50, 0.90]
+rolling_window_obs = 252
+min_warmup_obs = 252
+refit_step_obs = 21
+development_end_date = "2024-12-31"
+
+shock_horizon_obs = 5
+shock_threshold_return = 0.02
+
+# Bootstrap por bloques para estimar incertidumbre sin asumir independencia en ventanas solapadas
+bootstrap_replicates = 400
+bootstrap_seed = 42
+
+# Rutas de auditoría humana, extracciones manuales y registro prospectivo congelado
+manual_extractions_path = "data/events/extractions_manual.jsonl"
+audit_sample_path = "data/events/audit_sample_v1.jsonl"
+prospective_ledger_path = "artifacts/prospective_ledger/frozen_extractions.jsonl"
+
+# Límites de seguridad, licencia y coste para APIs LLM externas
+max_llm_batch_size = 50
+max_llm_cost_usd = 0.50
+allowed_third_party_sources = [
+  "fed_fomc_curated",
+  "fed_monetary_rss",
+  "fed_speeches_rss",
+]

@@ -84,6 +84,7 @@ class FeedSourceConfig(BaseModel):
     timeout_seconds: float = Field(default=10.0, gt=0.0, le=60.0)
     license_note: str = Field(min_length=5)
     allow_excerpt: bool = False
+    allow_third_party_llm: bool = False
 
     @field_validator("url")
     @classmethod

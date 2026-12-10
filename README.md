@@ -3,12 +3,13 @@
 Plataforma pública, gratuita y reproducible para explorar qué variables acompañan los movimientos del tipo de cambio USD/CLP en Chile, simular escenarios de conversión y evaluar pronósticos probabilísticos con rigor metodológico.
 
 - **App pública:** https://radar-dolar.streamlit.app/
-- **Estado actual:** Etapas 0–4 implementadas (*Simulador*, *Radar histórico*, *Torneo de benchmarks*, *Pronóstico probabilístico y alertas* y *Cronología de eventos*).
+- **Estado actual:** Etapas 0–5 implementadas (*Simulador*, *Radar histórico*, *Torneo de benchmarks*, *Pronóstico probabilístico y alertas*, *Cronología de eventos* y *¿Aportan las noticias? — Extractor LLM y Ablation*).
 - **Hoja de ruta completa:** [docs/roadmap_radar_dolar.md](docs/roadmap_radar_dolar.md)
 - **Documentación del pipeline de datos:** [docs/pipeline_datos.md](docs/pipeline_datos.md)
 - **Ficha metodológica del torneo:** [docs/metodologia_torneo.md](docs/metodologia_torneo.md)
 - **Ficha metodológica de pronósticos y alertas:** [docs/metodologia_pronostico.md](docs/metodologia_pronostico.md)
 - **Metodología de cronología de eventos:** [docs/metodologia_eventos.md](docs/metodologia_eventos.md)
+- **Metodología LLM y experimento Ablation:** [docs/metodologia_llm.md](docs/metodologia_llm.md)
 
 ## Pregunta central
 
@@ -21,6 +22,7 @@ Plataforma pública, gratuita y reproducible para explorar qué variables acompa
 3. **Torneo de benchmarks (Etapa 2 — `app/pages/2_Torneo.py`):** backtest cronológico sin filtración temporal (`h = 1, 5, 20` observaciones hábiles), embargo de `h` observaciones entre desarrollo y holdout, métricas puntuales y por cuantiles (`pinball loss`, cobertura 80% y ancho), análisis por año y descarga CSV reproducible.
 4. **Pronóstico probabilístico y alertas (Etapa 3 — `app/pages/3_Pronostico.py`):** abanico multi-horizonte (`h = 1, 5, 20` obs.), modelo `GARCH(1,1)-t` con distribución explícita para probabilidad de superar un umbral CLP/USD, `LightGBM cuantílico (0,10 / 0,50 / 0,90)` con control de cruces cuantílicos, clasificador calibrado de shocks (`|retorno a 5 obs.| > 2,0%`) con Brier/BSS/curva de calibración y comparación transparente contra benchmarks.
 5. **Cronología de eventos (Etapa 4 — `app/pages/4_Eventos.py`):** línea de tiempo navegable USD/CLP + eventos institucionales verificados (BCCh, Fed, Hacienda, cobre y economía chilena) con enlaces directos a fuentes oficiales, distinción visual entre hora exacta y corte conservador, reacciones descriptivas en ventanas fijas (`-5, -1, +1, +5, +20` obs.), alerta de eventos concurrentes y descarga CSV/JSONL con licencia.
+6. **¿Aportan las noticias? (Etapa 5 — `app/pages/5_Noticias_LLM.py`):** fichas estructuradas validadas con Pydantic, extractores intercambiables (manual/baseline local, Ollama/OpenAI-compatible y Gemini API con compuerta de licencias y presupuesto), auditoría humana estratificada (Cohen's κ y chequeo de confianza verbal), experimento *ablation* (`Baseline` vs. `Financieras` vs. `Financieras + Texto`) con incertidumbre por *block bootstrap* y registro prospectivo congelado con SHA-256.
 
 ## Principios del proyecto
 
@@ -49,13 +51,14 @@ cp .env.example .env
 # o para Streamlit local:
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 
-# 3. Ejecutar ingesta histórica, eventos, torneo de benchmarks y pipeline probabilístico (opcional)
+# 3. Ejecutar ingesta histórica, eventos, torneo, pronósticos y experimento ablation (opcional)
 uv run python scripts/ingest_bcch.py
 uv run python scripts/ingest_events.py
 uv run python scripts/run_tournament.py
 uv run python scripts/run_forecasts.py
+uv run python scripts/run_ablation.py
 
-# 4. Ejecutar la app Streamlit (Simulador + Historia + Torneo + Pronóstico + Eventos)
+# 4. Ejecutar la app Streamlit (Simulador + Historia + Torneo + Pronóstico + Eventos + Noticias LLM)
 uv run streamlit run app/Home.py
 ```
 

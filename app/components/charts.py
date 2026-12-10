@@ -859,3 +859,104 @@ def build_event_window_chart(
         showlegend=False,
     )
     return fig
+
+
+def build_ablation_delta_chart(
+    ablation_comp_df: pd.DataFrame,
+    *,
+    split_label: str,
+) -> go.Figure:
+    """Grafica Δ Pinball (Financieras+Texto − Financieras) con IC 95% por block bootstrap."""
+    ordered = ablation_comp_df.sort_values("horizon_obs")
+    labels = [f"h = {int(h)} obs." for h in ordered["horizon_obs"].tolist()]
+    deltas = ordered["delta_pinball_vs_financial"].to_numpy(dtype=float)
+    ci_low = ordered["ci95_low_vs_financial"].to_numpy(dtype=float)
+    ci_high = ordered["ci95_high_vs_financial"].to_numpy(dtype=float)
+
+    err_plus = np.maximum(0.0, ci_high - deltas)
+    err_minus = np.maximum(0.0, deltas - ci_low)
+    colors = [
+        "#0f766e" if hi < 0.0 else ("#dc2626" if lo > 0.0 else "#475569")
+        for lo, hi in zip(ci_low, ci_high, strict=True)
+    ]
+    hover = [
+        (
+            f"<b>h = {int(r.horizon_obs)} obs.</b><br>"
+            f"Δ Pinball (Texto − Fin.): {r.delta_pinball_vs_financial:+.6f}<br>"
+            f"IC 95% (block bootstrap): [{r.ci95_low_vs_financial:+.6f}, "
+            f"{r.ci95_high_vs_financial:+.6f}]<br>"
+            f"Eventos en partición: {int(r.n_events_in_split)} "
+            f"({r.pct_cutoffs_with_event_20d:.1f}% de cortes con evento en 20 obs.)"
+        )
+        for r in ordered.itertuples(index=False)
+    ]
+
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=labels,
+                y=deltas,
+                marker_color=colors,
+                error_y={
+                    "type": "data",
+                    "symmetric": False,
+                    "array": err_plus.tolist(),
+                    "arrayminus": err_minus.tolist(),
+                    "color": "#0f172a",
+                    "thickness": 1.6,
+                },
+                hovertemplate="%{customdata}<extra></extra>",
+                customdata=hover,
+            )
+        ]
+    )
+    fig.add_hline(
+        y=0.0,
+        line_dash="dash",
+        line_color="#0f172a",
+        annotation_text="0 = sin cambio (< 0 mejora con texto)",
+        annotation_position="top left",
+    )
+    fig.update_layout(
+        title=f"Efecto incremental del texto en Pinball Loss con IC 95% ({split_label})",
+        xaxis_title="Horizonte (observaciones hábiles)",
+        yaxis_title="Δ Mean Pinball Loss (menor es mejor)",
+        margin={"t": 70, "r": 20, "b": 45, "l": 75},
+        height=360,
+        showlegend=False,
+    )
+    return fig
+
+
+def build_audit_confidence_chart(audit_confidence_df: pd.DataFrame) -> go.Figure:
+    """Compara confianza verbal reportada vs. concordancia humana real por tramo."""
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=audit_confidence_df["confidence_bucket"],
+            y=audit_confidence_df["mean_verbal_confidence"] * 100.0,
+            name="Confianza verbal media",
+            marker_color="#94a3b8",
+            hovertemplate="Tramo: %{x}<br>Confianza verbal: %{y:.1f}%<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            x=audit_confidence_df["confidence_bucket"],
+            y=audit_confidence_df["observed_direction_agreement"] * 100.0,
+            name="Concordancia humana observada",
+            marker_color="#1d4ed8",
+            hovertemplate="Tramo: %{x}<br>Acierto humano: %{y:.1f}%<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        title="Verificación de confianza verbal vs. concordancia humana (no asumir calibración)",
+        xaxis_title="Tramo de confianza verbal del extractor",
+        yaxis_title="Porcentaje (%)",
+        yaxis={"range": [0, 108], "ticksuffix": "%"},
+        barmode="group",
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+        margin={"t": 75, "r": 20, "b": 45, "l": 65},
+        height=330,
+    )
+    return fig

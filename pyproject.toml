@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "radar-dolar"
-version = "0.4.0"
+version = "0.5.0"
 description = "Plataforma pública y reproducible para explorar shocks, escenarios y pronósticos del USD/CLP."
 readme = "README.md"
 license = { file = "LICENSE" }
