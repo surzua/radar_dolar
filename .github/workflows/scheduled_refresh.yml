@@ -151,6 +151,24 @@ jobs:
             exit 0
           fi
           RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          PAYLOAD=$(jq -n --arg text "[Radar Dólar Ops Alert] Falló scheduled_refresh.yml: ${RUN_URL}" '{text: $text}')
           curl -fsS -X POST -H "Content-Type: application/json" \
-            -d "{\"text\":\"[Radar Dólar Ops Alert] Falló scheduled_refresh.yml: ${RUN_URL}\"}" \
+            -d "${PAYLOAD}" \
             "${OPS_ALERT_WEBHOOK_URL}" || true
+
+      - name: Alerta opcional por Telegram si están configurados TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "Telegram no configurado; omitiendo notificación."
+            exit 0
+          fi
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          MSG=$(printf "[Radar Dólar Ops Alert] Falló scheduled_refresh.yml\nLos artefactos previos válidos fueron preservados.\n%s" "${RUN_URL}")
+          PAYLOAD=$(jq -n --arg chat_id "${TELEGRAM_CHAT_ID}" --arg text "${MSG}" '{chat_id: $chat_id, text: $text}')
+          curl -fsS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -H "Content-Type: application/json" \
+            -d "${PAYLOAD}" > /dev/null || true

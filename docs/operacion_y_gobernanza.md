@@ -8,7 +8,7 @@ Este documento formaliza las reglas operativas, de frescura, corrección de dato
 - **Repositorio oficial:** https://github.com/surzua/radar_dolar
 - **App pública:** https://radar-dolar.streamlit.app/
 - **Tablero operativo público:** página `Estado y Comunidad` (`app/pages/7_Estado_y_Comunidad.py`).
-- **Canal de alertas internas:** GitHub Issues automáticos con etiqueta `ops-alert` (generados por `.github/workflows/scheduled_refresh.yml` en caso de fallo) y notificación opcional a webhook si el secreto `OPS_ALERT_WEBHOOK_URL` está configurado.
+- **Canal de alertas internas:** GitHub Issues automáticos con etiqueta `ops-alert` (generados por `.github/workflows/scheduled_refresh.yml` en caso de fallo), notificación opcional por Telegram (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`) y webhook genérico opcional (`OPS_ALERT_WEBHOOK_URL`).
 
 ## 2. Cadencia sostenible y límites declarados
 

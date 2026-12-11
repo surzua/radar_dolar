@@ -52,8 +52,8 @@ class OpsConfig(BaseModel):
         "fuentes, licencias e issues)."
     )
     alert_channel: str = (
-        "GitHub Issues con etiqueta `ops-alert` "
-        "(y webhook opcional vía secreto `OPS_ALERT_WEBHOOK_URL`)."
+        "GitHub Issues con etiqueta `ops-alert`, Telegram "
+        "(`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`) y webhook opcional (`OPS_ALERT_WEBHOOK_URL`)."
     )
 
     ops_artifacts_dir: str = "artifacts/ops"

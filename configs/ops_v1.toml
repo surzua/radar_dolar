@@ -20,7 +20,7 @@ maintainer_name = "Sebastián Urzúa"
 maintainer_handle = "@surzua"
 scheduled_cadence = "Lunes a viernes post-corte (22:30 UTC · ~18:30–19:30 America/Santiago) vía GitHub Actions; LLM ablation bajo demanda."
 monthly_review_schedule = "Primer viernes hábil de cada mes (revisión de calibración prospectiva, fuentes, licencias e issues)."
-alert_channel = "GitHub Issues con etiqueta `ops-alert` (y webhook opcional vía secreto `OPS_ALERT_WEBHOOK_URL`)."
+alert_channel = "GitHub Issues con etiqueta `ops-alert`, Telegram (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`) y webhook opcional (`OPS_ALERT_WEBHOOK_URL`)."
 
 # Rutas de artefactos operativos (compactos y versionados en Git)
 ops_artifacts_dir = "artifacts/ops"
