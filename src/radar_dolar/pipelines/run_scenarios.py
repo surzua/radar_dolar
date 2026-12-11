@@ -117,9 +117,7 @@ class ScenarioArtifacts:
         )
         return ScenarioSupportEvaluator(ep_h, config=sup_cfg)
 
-    def get_unconditional_quantiles(
-        self, horizon_obs: int
-    ) -> tuple[float, float, float] | None:
+    def get_unconditional_quantiles(self, horizon_obs: int) -> tuple[float, float, float] | None:
         """Retorna cuantiles incondicionales (q10, q50, q90) de retorno al último corte."""
         if self.unconditional_latest_df.empty:
             return None

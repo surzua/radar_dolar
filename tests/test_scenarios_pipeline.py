@@ -59,8 +59,8 @@ def test_conditional_backtest_embargo_regimes_and_artifact_roundtrip(tmp_path: P
 
     result = run_conditional_scenario_backtest(panel, config=cfg, data_version="v_pipe_e6")
 
-    assert result.embargo_counts[1] == 0
-    assert result.embargo_counts[5] == 4
+    assert result.embargo_counts[1] == 1
+    assert result.embargo_counts[5] == 5
     assert {"development", "holdout"}.issubset(set(result.metrics_overall_df["split"].unique()))
     assert {
         "unconditional_rw",

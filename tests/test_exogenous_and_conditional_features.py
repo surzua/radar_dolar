@@ -79,10 +79,7 @@ def test_global_usd_g6_index_exact_geometric_return_and_no_backfill() -> None:
 
     # Verificar relación log-lineal exacta entre t=0 y t=5 (sin días imputados)
     expected_log = sum(
-        w
-        * math.log(
-            float(frames[cur]["value"].iloc[5]) / float(frames[cur]["value"].iloc[0])
-        )
+        w * math.log(float(frames[cur]["value"].iloc[5]) / float(frames[cur]["value"].iloc[0]))
         for cur, w in DEFAULT_GLOBAL_USD_WEIGHTS.items()
     )
     actual_log = math.log(float(idx_df["value"].iloc[5]) / float(idx_df["value"].iloc[0]))
@@ -142,7 +139,9 @@ def test_conditional_horizon_dataset_and_pct_conversions() -> None:
     assert h_df["cutoff_date"].iloc[0] == date(2024, 1, 2)
     assert h_df["target_date"].iloc[0] == panel["observation_date"].iloc[5]
 
-    assert math.isclose(log_return_to_pct_change(pct_change_to_log_return(-7.5)), -7.5, abs_tol=1e-9)
+    assert math.isclose(
+        log_return_to_pct_change(pct_change_to_log_return(-7.5)), -7.5, abs_tol=1e-9
+    )
     with pytest.raises(ValueError, match="-100%"):
         pct_change_to_log_return(-100.0)
 
@@ -151,7 +150,11 @@ def test_conditional_horizon_dataset_and_pct_conversions() -> None:
         state,
         copper_return=-0.05,
         global_usd_return=0.02,
-        feature_columns=("scenario_copper_return", "scenario_global_usd_return", "ewma_vol_lambda94"),
+        feature_columns=(
+            "scenario_copper_return",
+            "scenario_global_usd_return",
+            "ewma_vol_lambda94",
+        ),
     )
     assert vec.shape == (1, 3)
     assert math.isclose(float(vec[0, 0]), -0.05)

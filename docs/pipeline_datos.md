@@ -42,9 +42,14 @@ Este documento describe el flujo reproducible e idempotente de ingestión, valid
 uv run python scripts/ingest_bcch.py --start-date 2015-01-01
 ```
 
-## 4. Series candidatas futuras (pendientes de verificación)
+## 4. Series exógenas verificadas e integradas (Etapa 6)
 
-Según el roadmap de Etapa 1, **cobre** y una **referencia amplia del dólar global** solo se incorporarán después de confirmar para cada una: fuente oficial, frecuencia, licencia de redistribución, zona horaria y hora efectiva de publicación.
+A partir de la **Etapa 6** (`src/radar_dolar/ingestion/exogenous.py`), el pipeline incorpora directamente desde la misma API estadística REST del BCCh (`SieteRestWS.ashx`):
+
+- **Cobre refinado BML (`F019.PPB.PRE.100.D`):** precio diario en `USD/libra` (Cochilco / BML).
+- **Índice Dólar Global G6 sin CLP (`USDG_BCCH_G6`):** media geométrica ponderada (`EUR 57,6%`, `JPY 13,6%`, `GBP 11,9%`, `CAD 9,1%`, `SEK 4,2%`, `CHF 3,6%`) sobre las 6 paridades oficiales diarias `F072.{EUR,JPY,GBP,CAD,SEK,CHF}.USD.N.O.D` (0% peso en CLP, sin rezago semanal).
+
+Ambas series se validan con el mismo contrato de positividad/unicidad y se alinean causalmente (`pd.merge_asof(..., direction="backward")`) en `data/processed/exogenous_market_panel.parquet`. Ver [docs/metodologia_escenarios.md](metodologia_escenarios.md).
 
 ## 5. Límite metodológico sobre datos históricos
 

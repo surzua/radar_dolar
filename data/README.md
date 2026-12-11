@@ -13,10 +13,10 @@ Este directorio almacena snapshots crudos inmutables (`data/raw/`) y series norm
 
 | Fuente | Serie / Recurso | Frecuencia | Acceso y licencia | Estado |
 |---|---|---|---|---|
-| Banco Central de Chile (BCCh) | `F073.TCO.PRE.Z.D` (Dólar observado) | Diaria (días hábiles bancarios) | API estadística BDE ([portal API BDE](https://www.bcentral.cl/web/banco-central/api-bde)); sujeta a términos del BCCh | Activa (Etapas 0–4) |
-| Corpus curado de eventos | `data/events/curated_events.jsonl` | Por evento (2019–2026) | Solo metadatos, enlaces oficiales y licencias institucionales (sin texto completo protegido); versionado en Git | Activa (Etapa 4) |
-| Federal Reserve Board | RSS oficial (`press_monetary.xml`, `speeches_and_testimony.xml`) | Por comunicado | Dominio público del Gobierno de EE. UU. (metadatos, enlaces y extractos breves) | Activa (Etapa 4) |
-| Cobre (candidata) | Por confirmar | Diaria | Pendiente de verificar fuente oficial, licencia, calendario y hora de disponibilidad | Pendiente |
-| Dólar global amplio (candidata) | Por confirmar | Diaria | Pendiente de verificar fuente oficial, licencia, calendario y hora de disponibilidad | Pendiente |
+| Banco Central de Chile (BCCh) | `F073.TCO.PRE.Z.D` (Dólar observado) | Diaria (días hábiles bancarios) | API estadística BDE ([portal API BDE](https://www.bcentral.cl/web/banco-central/api-bde)); sujeta a términos del BCCh | Activa (Etapas 0–6) |
+| Banco Central de Chile (BCCh) | `F019.PPB.PRE.100.D` (Precio del cobre refinado BML, USD/lb) | Diaria (días hábiles bancarios) | API estadística BDE (Cochilco / BML vía BCCh); sujeta a términos del BCCh | Activa (Etapa 6) |
+| Banco Central de Chile (BCCh) | `USDG_BCCH_G6` desde paridades `F072.{EUR,JPY,GBP,CAD,SEK,CHF}.USD.N.O.D` | Diaria (días hábiles bancarios) | Índice geométrico abierto (0% peso CLP) calculado sobre paridades oficiales BDE | Activa (Etapa 6) |
+| Corpus curado de eventos | `data/events/curated_events.jsonl` | Por evento (2019–2026) | Solo metadatos, enlaces oficiales y licencias institucionales (sin texto completo protegido); versionado en Git | Activa (Etapas 4–6) |
+| Federal Reserve Board | RSS oficial (`press_monetary.xml`, `speeches_and_testimony.xml`) | Por comunicado | Dominio público del Gobierno de EE. UU. (metadatos, enlaces y extractos breves) | Activa (Etapas 4–5) |
 
 Para más detalle técnico sobre validaciones e idempotencia, ver [docs/pipeline_datos.md](../docs/pipeline_datos.md).

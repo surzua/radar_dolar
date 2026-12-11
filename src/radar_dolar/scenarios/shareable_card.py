@@ -107,8 +107,9 @@ class ScenarioCard:
             f"(`US$ {self.assumed_copper_level_usd_lb:.4f}/lb`) · "
             f"Dólar Global G6 `{self.assumed_global_usd_pct:+.1f}%` "
             f"(`{self.assumed_global_usd_level:.2f}`)",
-            f"- **Modelo y versión:** `{self.model_name}` (`{self.model_id}` v`{self.model_version}`"
-            f" · datos `{self.data_version}` · generado `{self.model_generated_at_santiago[:19]}`)",
+            f"- **Modelo y versión:** `{self.model_name}` (`{self.model_id}` "
+            f"v`{self.model_version}` · datos `{self.data_version}` · "
+            f"generado `{self.model_generated_at_santiago[:19]}`)",
             f"- **Soporte estadístico 2D:** **{status_label}** "
             f"(`{self.n_comparable_obs}/{self.n_total_obs}` episodios comparables · "
             f"percentil Mahalanobis `{self.mahalanobis_percentile:.1f}%` · "

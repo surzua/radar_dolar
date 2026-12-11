@@ -344,7 +344,9 @@ def run_exogenous_bcch_pipeline(
     now_utc = (as_of_utc or datetime.now(UTC)).astimezone(UTC)
     now_local = now_utc.astimezone(ZoneInfo(timezone))
     version = now_utc.strftime("v%Y%m%dT%H%M%SZ")
-    series_map = dict(BCCH_GLOBAL_USD_PARITY_SERIES if parity_series_map is None else parity_series_map)
+    series_map = dict(
+        BCCH_GLOBAL_USD_PARITY_SERIES if parity_series_map is None else parity_series_map
+    )
     norm_weights = _normalize_weights(global_usd_weights)
 
     # 1. Cobre BML

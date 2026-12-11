@@ -197,18 +197,27 @@ class ScenarioSupportEvaluator:
 
         if not self._is_point_blocked(center):
             lo, hi = 0.0, 1.0
-            best = center.copy()
-            for _ in range(18):
+            for _ in range(20):
                 mid = 0.5 * (lo + hi)
                 cand = center + mid * (target_point - center)
                 if not self._is_point_blocked(cand):
-                    best = cand
                     lo = mid
                 else:
                     hi = mid
+            # Verificar que el punto redondeado a precisión de slider (0,1%) siga desbloqueado
+            for shrink in (1.0, 0.97, 0.94, 0.90, 0.85, 0.75, 0.50, 0.0):
+                cand = center + (lo * shrink) * (target_point - center)
+                cu_r = round(log_return_to_pct_change(float(cand[0])), 1)
+                usdg_r = round(log_return_to_pct_change(float(cand[1])), 1)
+                rounded_pt = np.array(
+                    [pct_change_to_log_return(cu_r), pct_change_to_log_return(usdg_r)],
+                    dtype=float,
+                )
+                if not self._is_point_blocked(rounded_pt):
+                    return cu_r, usdg_r
             return (
-                round(log_return_to_pct_change(float(best[0])), 2),
-                round(log_return_to_pct_change(float(best[1])), 2),
+                round(log_return_to_pct_change(float(center[0])), 1),
+                round(log_return_to_pct_change(float(center[1])), 1),
             )
 
         # Respaldo determinista: observación histórica más cercana con vecinos suficientes

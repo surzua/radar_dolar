@@ -65,7 +65,11 @@ def test_support_evaluator_detects_supported_low_support_and_blocks_extrapolatio
     assert center.is_blocked is False
     assert center.n_comparable_obs >= 25
     assert center.empirical_clp_return_q10 is not None
-    assert center.empirical_clp_return_q10 <= center.empirical_clp_return_q50 <= center.empirical_clp_return_q90
+    assert (
+        center.empirical_clp_return_q10
+        <= center.empirical_clp_return_q50
+        <= center.empirical_clp_return_q90
+    )
 
     # 2. Combinación extrema fuera de soporte (ej. Cobre +35% y USD Global +18%) debe bloquearse
     extreme = evaluator.evaluate(35.0, 18.0)
@@ -107,31 +111,53 @@ def test_conditional_models_json_and_text_roundtrip_exact_and_monotonic() -> Non
     ).fit(x_lgb, y_tr, feature_names=LGBM_CONDITIONAL_FEATURE_COLUMNS)
 
     # Verificar round-trip JSON puro (sin pickle)
-    lin_reloaded = LinearQuantileConditionalModel.from_dict(json.loads(json.dumps(lin_model.to_dict())))
+    lin_reloaded = LinearQuantileConditionalModel.from_dict(
+        json.loads(json.dumps(lin_model.to_dict()))
+    )
     lgb_reloaded = LightGBMConditionalModel.from_dict(json.loads(json.dumps(lgb_model.to_dict())))
 
-    latest_state = {col: float(feats[col].iloc[-1]) for col in feats.columns if col not in {"observation_date", "value"}}
+    latest_state = {
+        col: float(feats[col].iloc[-1])
+        for col in feats.columns
+        if col not in {"observation_date", "value"}
+    }
     ref_price = float(panel["usd_clp"].iloc[-1])
 
     fc_lin_1 = predict_single_conditional_scenario(
-        lin_model, latest_state=latest_state, reference_price_clp=ref_price, copper_pct=-4.0, global_usd_pct=1.5
+        lin_model,
+        latest_state=latest_state,
+        reference_price_clp=ref_price,
+        copper_pct=-4.0,
+        global_usd_pct=1.5,
     )
     fc_lin_2 = predict_single_conditional_scenario(
-        lin_reloaded, latest_state=latest_state, reference_price_clp=ref_price, copper_pct=-4.0, global_usd_pct=1.5
+        lin_reloaded,
+        latest_state=latest_state,
+        reference_price_clp=ref_price,
+        copper_pct=-4.0,
+        global_usd_pct=1.5,
     )
     assert math.isclose(fc_lin_1.pred_return_q50, fc_lin_2.pred_return_q50, abs_tol=1e-12)
     assert fc_lin_1.pred_price_q10 <= fc_lin_1.pred_price_q50 <= fc_lin_1.pred_price_q90
 
     fc_lgb_1 = predict_single_conditional_scenario(
-        lgb_model, latest_state=latest_state, reference_price_clp=ref_price, copper_pct=-4.0, global_usd_pct=1.5
+        lgb_model,
+        latest_state=latest_state,
+        reference_price_clp=ref_price,
+        copper_pct=-4.0,
+        global_usd_pct=1.5,
     )
     fc_lgb_2 = predict_single_conditional_scenario(
-        lgb_reloaded, latest_state=latest_state, reference_price_clp=ref_price, copper_pct=-4.0, global_usd_pct=1.5
+        lgb_reloaded,
+        latest_state=latest_state,
+        reference_price_clp=ref_price,
+        copper_pct=-4.0,
+        global_usd_pct=1.5,
     )
     assert math.isclose(fc_lgb_1.pred_return_q50, fc_lgb_2.pred_return_q50, abs_tol=1e-10)
     assert fc_lgb_1.pred_price_q10 <= fc_lgb_1.pred_price_q50 <= fc_lgb_1.pred_price_q90
 
-    # Signo económico coherente en el modelo lineal sintético (cobre sube -> USD/CLP baja; USDG sube -> USD/CLP sube)
+    # Signo económico coherente en el lineal sintético (cobre sube -> CLP baja; USDG sube -> sube)
     sens = lin_model.median_sensitivities_original_scale()
     assert sens["scenario_copper_return"] < 0.0
     assert sens["scenario_global_usd_return"] > 0.0

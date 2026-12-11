@@ -159,9 +159,7 @@ class LinearQuantileConditionalModel:
         if self.scaler_scale_ is None or 0.50 not in self.coefs_:
             return {}
         raw_coef = self.coefs_[0.50] / self.scaler_scale_
-        return {
-            name: float(val) for name, val in zip(self.feature_names_, raw_coef, strict=True)
-        }
+        return {name: float(val) for name, val in zip(self.feature_names_, raw_coef, strict=True)}
 
     def to_dict(self) -> dict[str, Any]:
         """Serializa el modelo ajustado a JSON puro (cero pickle)."""
@@ -177,9 +175,7 @@ class LinearQuantileConditionalModel:
             "scaler_mean": [float(v) for v in self.scaler_mean_],
             "scaler_scale": [float(v) for v in self.scaler_scale_],
             "intercepts": {f"{q:.2f}": float(v) for q, v in self.intercepts_.items()},
-            "coefs": {
-                f"{q:.2f}": [float(c) for c in arr] for q, arr in self.coefs_.items()
-            },
+            "coefs": {f"{q:.2f}": [float(c) for c in arr] for q, arr in self.coefs_.items()},
         }
 
     @classmethod
@@ -190,12 +186,8 @@ class LinearQuantileConditionalModel:
         model.feature_names_ = tuple(str(name) for name in payload["feature_names"])
         model.scaler_mean_ = np.asarray(payload["scaler_mean"], dtype=float)
         model.scaler_scale_ = np.asarray(payload["scaler_scale"], dtype=float)
-        model.intercepts_ = {
-            float(k): float(v) for k, v in payload["intercepts"].items()
-        }
-        model.coefs_ = {
-            float(k): np.asarray(v, dtype=float) for k, v in payload["coefs"].items()
-        }
+        model.intercepts_ = {float(k): float(v) for k, v in payload["intercepts"].items()}
+        model.coefs_ = {float(k): np.asarray(v, dtype=float) for k, v in payload["coefs"].items()}
         return model
 
 
@@ -225,7 +217,9 @@ class LightGBMConditionalModel:
             msg = "x_train debe ser 2D y coincidir en filas con y_train."
             raise ValueError(msg)
         if x_arr.shape[0] < 30:
-            msg = f"Se requieren al menos 30 filas maduras para LightGBM, recibidas: {x_arr.shape[0]}"
+            msg = (
+                f"Se requieren al menos 30 filas maduras para LightGBM, recibidas: {x_arr.shape[0]}"
+            )
             raise ValueError(msg)
 
         cfg = self.config
@@ -341,8 +335,7 @@ class LightGBMConditionalModel:
         model = cls(config=cfg)
         model.feature_names_ = tuple(str(name) for name in payload["feature_names"])
         model.boosters_ = {
-            float(k): lgb.Booster(model_str=str(v))
-            for k, v in payload["booster_strings"].items()
+            float(k): lgb.Booster(model_str=str(v)) for k, v in payload["booster_strings"].items()
         }
         return model
 

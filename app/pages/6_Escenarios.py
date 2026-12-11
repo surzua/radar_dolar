@@ -276,9 +276,7 @@ def main() -> None:
             st.selectbox(
                 "Horizonte del escenario (obs. hábiles BCCh)",
                 options=available_horizons,
-                format_func=lambda h: (
-                    f"h = {h} obs. hábil" if h == 1 else f"h = {h} obs. hábiles"
-                ),
+                format_func=lambda h: f"h = {h} obs. hábil" if h == 1 else f"h = {h} obs. hábiles",
                 key="scen_horizon",
             )
         )
@@ -741,6 +739,9 @@ def main() -> None:
                 f"`{cu_beta:+.2f}%`; ante +1% en Dólar Global G6 cambia ~`{usdg_beta:+.2f}%`."
             )
 
+    min_neighbors_cfg = (
+        man.get("config", {}).get("support_config", {}).get("min_neighbors_allowed", 5)
+    )
     with st.expander("Ficha metodológica — Etapa 6 (Laboratorio de escenarios condicionales)"):
         st.markdown(
             f"""
@@ -751,9 +752,9 @@ def main() -> None:
                 `JPY 13,6%`, `GBP 11,9%`, `CAD 9,1%`, `SEK 4,2%`, `CHF 3,6%`) sobre paridades
                 oficiales `F072.*.USD.N.O.D` (0% peso en CLP para evitar endogeneidad mecánica).
             - **Soporte conjunto 2D y bloqueo anti-extrapolación:** todo escenario requiere al
-              menos `{man.get('config', {}).get('support_config', {}).get('min_neighbors_allowed', 5)}`
-              episodios históricos en vecindad estandarizada 2D y pertenecer al soporte conjunto
-              (`ConvexHull` / Mahalanobis). Fuera de soporte se bloquea la extrapolación numérica.
+              menos `{min_neighbors_cfg}` episodios históricos en vecindad estandarizada 2D y
+              pertenecer al soporte conjunto (`ConvexHull` / Mahalanobis). Fuera de soporte se
+              bloquea la extrapolación numérica.
             - **Separación de regímenes:** el backtest evalúa separadamente modelos operativos
               ex ante (rezagos conocidos en `t`) y modelos condicionales retrospectivos (escenario
               ex post en `[t, t+h]`), con el mismo corte `development <= 2024-12-31`, embargo `h`

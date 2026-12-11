@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "scenarios_id": "scenarios_v1",
+  "data_version": "v20261211T002732Z",
+  "generated_at_utc": "2026-12-11T00:30:05.169515+00:00",
+  "generated_at_santiago": "2026-12-10T21:30:05.169515-03:00",
+  "timezone": "America/Santiago",
+  "latest_cutoff_date": "2026-12-10",
+  "latest_reference_price_clp": 1024.18,
+  "latest_reference_copper_usd_lb": 5.4986,
+  "latest_reference_global_usd_index": 116.464501742952,
+  "recommended_model_by_horizon": {
+    "1": "conditional_linear_qr",
+    "5": "conditional_linear_qr",
+    "20": "conditional_linear_qr"
+  },
+  "n_train_obs_by_horizon": {
+    "1": 2912,
+    "5": 2908,
+    "20": 2893
+  },
+  "trained_through_target_date_by_horizon": {
+    "1": "2026-12-10",
+    "5": "2026-12-10",
+    "20": "2026-12-10"
+  },
+  "sources": {
+    "usd_clp": "F073.TCO.PRE.Z.D",
+    "copper": "F019.PPB.PRE.100.D",
+    "copper_source": "Banco Central de Chile (BCCh) — Precio del cobre refinado BML",
+    "global_usd_index": "USDG_BCCH_G6",
+    "global_usd_source": "Índice Dólar Global G6 (paridades oficiales BCCh F072, sin CLP)",
+    "global_usd_weights": {
+      "EUR": 0.576,
+      "JPY": 0.136,
+      "GBP": 0.119,
+      "CAD": 0.091,
+      "SEK": 0.042,
+      "CHF": 0.036
+    },
+    "alignment": {
+      "input_usd_clp_rows": 2974,
+      "aligned_rows": 2974,
+      "dropped_pre_overlap": 0,
+      "dropped_stale_lag": 0,
+      "copper_exact_match_pct": 100.0,
+      "global_usd_exact_match_pct": 100.0,
+      "max_copper_lag_days": 0,
+      "max_global_usd_lag_days": 0,
+      "min_date": "2015-01-02",
+      "max_date": "2026-12-10"
+    }
+  },
+  "config": {
+    "scenarios_id": "scenarios_v1",
+    "series_id": "F073.TCO.PRE.Z.D",
+    "copper_series_id": "F019.PPB.PRE.100.D",
+    "global_usd_index_id": "USDG_BCCH_G6",
+    "horizons_obs": [
+      1,
+      5,
+      20
+    ],
+    "quantiles": [
+      0.1,
+      0.5,
+      0.9
+    ],
+    "rolling_window_obs": 252,
+    "min_warmup_obs": 252,
+    "refit_step_obs": 42,
+    "development_end_date": "2024-12-31",
+    "bootstrap_replicates": 400,
+    "bootstrap_seed": 42,
+    "global_usd_weights": {
+      "EUR": 0.576,
+      "JPY": 0.136,
+      "GBP": 0.119,
+      "CAD": 0.091,
+      "SEK": 0.042,
+      "CHF": 0.036
+    },
+    "support_config": {
+      "neighbor_radius_std": 0.75,
+      "min_neighbors_allowed": 5,
+      "high_support_neighbors": 25,
+      "high_support_mahalanobis_quantile": 0.95,
+      "max_mahalanobis_quantile": 0.995,
+      "max_comparable_examples": 15
+    },
+    "grid_points_per_axis": 25,
+    "marginal_quantile_low": 0.005,
+    "marginal_quantile_high": 0.995,
+    "linear_config": {
+      "alpha": 0.0005
+    },
+    "lgbm_config": {
+      "n_estimators": 100,
+      "learning_rate": 0.05,
+      "num_leaves": 8,
+      "max_depth": 3,
+      "min_child_samples": 30,
+      "subsample": 0.8,
+      "subsample_freq": 1,
+      "colsample_bytree": 0.8,
+      "reg_lambda": 5.0,
+      "random_state": 42
+    }
+  },
+  "embargo_counts": {
+    "1": 1,
+    "5": 5,
+    "20": 20
+  },
+  "crossing_summary": {
+    "correction_method": "Reordenamiento monótono (quantile rearrangement, Chernozhukov et al., 2010)",
+    "by_model": {
+      "conditional_lgbm_qr": {
+        "total_forecasts": 8140,
+        "crossings_detected": 16,
+        "crossing_rate_pct": 0.19656019656019655
+      },
+      "conditional_linear_qr": {
+        "total_forecasts": 8140,
+        "crossings_detected": 61,
+        "crossing_rate_pct": 0.7493857493857493
+      },
+      "exogenous_lagged_lgbm": {
+        "total_forecasts": 8140,
+        "crossings_detected": 20,
+        "crossing_rate_pct": 0.2457002457002457
+      },
+      "unconditional_rw": {
+        "total_forecasts": 8140,
+        "crossings_detected": 0,
+        "crossing_rate_pct": 0.0
+      }
+    }
+  },
+  "total_historical_episodes": 8713,
+  "conditional_retrospective_note": "Evaluación condicional retrospectiva (escenario ex post): mide qué tan bien calibrada está la distribución condicional del USD/CLP cuando se conocen las variaciones efectivas de cobre y dólar global en [t, t+h]. No constituye un pronóstico operativo ex ante."
+}

@@ -319,7 +319,9 @@ def run_conditional_scenario_backtest(
         raise ValueError(msg)
 
     obs_dates = feat_df["observation_date"].tolist()
-    dev_end_idx = max((i for i, d in enumerate(obs_dates) if d <= cfg.development_end_date), default=-1)
+    dev_end_idx = max(
+        (i for i, d in enumerate(obs_dates) if d <= cfg.development_end_date), default=-1
+    )
     prices = feat_df["usd_clp"].to_numpy(dtype=float)
     last_idx = n_obs - 1
     last_date = obs_dates[last_idx]
@@ -621,7 +623,7 @@ def run_conditional_scenario_backtest(
     )
     model_comparison_df = _compute_paired_comparisons(predictions_df, config=cfg)
 
-    # Elegir modelo condicional recomendado por horizonte EXCLUSIVAMENTE en development (cero tuning holdout)
+    # Elegir modelo recomendado por horizonte EXCLUSIVAMENTE en development (cero tuning holdout)
     recommended_by_h: dict[str, str] = {}
     for h in cfg.horizons_obs:
         rec = "conditional_linear_qr"

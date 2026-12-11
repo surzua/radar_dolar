@@ -3,13 +3,14 @@
 Plataforma pública, gratuita y reproducible para explorar qué variables acompañan los movimientos del tipo de cambio USD/CLP en Chile, simular escenarios de conversión y evaluar pronósticos probabilísticos con rigor metodológico.
 
 - **App pública:** https://radar-dolar.streamlit.app/
-- **Estado actual:** Etapas 0–5 implementadas (*Simulador*, *Radar histórico*, *Torneo de benchmarks*, *Pronóstico probabilístico y alertas*, *Cronología de eventos* y *¿Aportan las noticias? — Extractor LLM y Ablation*).
+- **Estado actual:** Etapas 0–6 implementadas (*Simulador*, *Radar histórico*, *Torneo de benchmarks*, *Pronóstico probabilístico y alertas*, *Cronología de eventos*, *¿Aportan las noticias? — Extractor LLM y Ablation* y *Laboratorio de escenarios condicionales*).
 - **Hoja de ruta completa:** [docs/roadmap_radar_dolar.md](docs/roadmap_radar_dolar.md)
 - **Documentación del pipeline de datos:** [docs/pipeline_datos.md](docs/pipeline_datos.md)
 - **Ficha metodológica del torneo:** [docs/metodologia_torneo.md](docs/metodologia_torneo.md)
 - **Ficha metodológica de pronósticos y alertas:** [docs/metodologia_pronostico.md](docs/metodologia_pronostico.md)
 - **Metodología de cronología de eventos:** [docs/metodologia_eventos.md](docs/metodologia_eventos.md)
 - **Metodología LLM y experimento Ablation:** [docs/metodologia_llm.md](docs/metodologia_llm.md)
+- **Metodología del laboratorio de escenarios:** [docs/metodologia_escenarios.md](docs/metodologia_escenarios.md)
 
 ## Pregunta central
 
@@ -23,6 +24,7 @@ Plataforma pública, gratuita y reproducible para explorar qué variables acompa
 4. **Pronóstico probabilístico y alertas (Etapa 3 — `app/pages/3_Pronostico.py`):** abanico multi-horizonte (`h = 1, 5, 20` obs.), modelo `GARCH(1,1)-t` con distribución explícita para probabilidad de superar un umbral CLP/USD, `LightGBM cuantílico (0,10 / 0,50 / 0,90)` con control de cruces cuantílicos, clasificador calibrado de shocks (`|retorno a 5 obs.| > 2,0%`) con Brier/BSS/curva de calibración y comparación transparente contra benchmarks.
 5. **Cronología de eventos (Etapa 4 — `app/pages/4_Eventos.py`):** línea de tiempo navegable USD/CLP + eventos institucionales verificados (BCCh, Fed, Hacienda, cobre y economía chilena) con enlaces directos a fuentes oficiales, distinción visual entre hora exacta y corte conservador, reacciones descriptivas en ventanas fijas (`-5, -1, +1, +5, +20` obs.), alerta de eventos concurrentes y descarga CSV/JSONL con licencia.
 6. **¿Aportan las noticias? (Etapa 5 — `app/pages/5_Noticias_LLM.py`):** fichas estructuradas validadas con Pydantic, extractores intercambiables (manual/baseline local, Ollama/OpenAI-compatible y Gemini API con compuerta de licencias y presupuesto), auditoría humana estratificada (Cohen's κ y chequeo de confianza verbal), experimento *ablation* (`Baseline` vs. `Financieras` vs. `Financieras + Texto`) con incertidumbre por *block bootstrap* y registro prospectivo congelado con SHA-256.
+7. **Laboratorio de escenarios condicionales (Etapa 6 — `app/pages/6_Escenarios.py`):** controles interactivos sobre variaciones hipotéticas de cobre refinado BML (`F019.PPB.PRE.100.D`) y Dólar Global G6 sin CLP (`USDG_BCCH_G6`, paridades oficiales BCCh `F072`), control de soporte estadístico conjunto 2D (`ConvexHull` + Mahalanobis + conteo de vecinos) con bloqueo explícito anti-extrapolación, comparación visual contra la distribución incondicional, puente opcional de conversión USD → CLP, evaluación retrospectiva separada del pronóstico operativo y ficha compartible con `scenario_hash` SHA-256 y URL reproducible.
 
 ## Principios del proyecto
 
@@ -51,14 +53,15 @@ cp .env.example .env
 # o para Streamlit local:
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 
-# 3. Ejecutar ingesta histórica, eventos, torneo, pronósticos y experimento ablation (opcional)
+# 3. Ejecutar ingesta histórica, eventos, torneo, pronósticos, ablation y escenarios (opcional)
 uv run python scripts/ingest_bcch.py
 uv run python scripts/ingest_events.py
 uv run python scripts/run_tournament.py
 uv run python scripts/run_forecasts.py
 uv run python scripts/run_ablation.py
+uv run python scripts/run_scenarios.py
 
-# 4. Ejecutar la app Streamlit (Simulador + Historia + Torneo + Pronóstico + Eventos + Noticias LLM)
+# 4. Ejecutar la app Streamlit (Simulador + Historia + Torneo + Pronóstico + Eventos + Noticias LLM + Escenarios)
 uv run streamlit run app/Home.py
 ```
 
@@ -81,7 +84,7 @@ uv run pre-commit install
 - **URL pública:** https://radar-dolar.streamlit.app/
 - **Archivo de entrada:** `app/Home.py` en la rama `main`.
 - **Dependencias de sistema:** [packages.txt](packages.txt) declara `libgomp1` para `lightgbm` en Linux.
-- **Artefactos precalculados:** `artifacts/tournament_v1/`, `artifacts/forecast_v1/`, `artifacts/ablation_v1/` y `artifacts/prospective_ledger/` se sirven directamente sin reentrenar modelos ni gastar cuota LLM en cada visita.
+- **Artefactos precalculados:** `artifacts/tournament_v1/`, `artifacts/forecast_v1/`, `artifacts/ablation_v1/`, `artifacts/scenarios_v1/` y `artifacts/prospective_ledger/` se sirven directamente sin reentrenar modelos ni gastar cuota LLM en cada visita.
 - **Secretos:** configurar `BCCH_TOKEN` (o `BCCH_USER` y `BCCH_PASSWORD`) —y opcionalmente `GEMINI_API_KEY` / `LLM_API_KEY` para recálculos manuales de Etapa 5— en **App settings → Secrets** siguiendo [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example).
 
 ## Estructura actual
@@ -98,17 +101,21 @@ radar_dolar/
 │   │   ├── 1_Historia.py     # Etapa 1: radar histórico, episodios y descarga CSV
 │   │   ├── 2_Torneo.py       # Etapa 2: torneo retrospectivo de benchmarks
 │   │   ├── 3_Pronostico.py   # Etapa 3: pronósticos probabilísticos, umbrales y alertas
-│   │   └── 4_Eventos.py      # Etapa 4: cronología navegable de eventos y reacciones descriptivas
+│   │   ├── 4_Eventos.py      # Etapa 4: cronología navegable de eventos y reacciones descriptivas
+│   │   ├── 5_Noticias_LLM.py # Etapa 5: extractor LLM estructurado y experimento Ablation
+│   │   └── 6_Escenarios.py   # Etapa 6: laboratorio condicional (cobre, dólar global y soporte 2D)
 │   └── components/           # credenciales, gráficos Plotly y panel de estado
-├── artifacts/                # artefactos locales versionados (torneo y pronósticos; ignorados por Git)
-├── configs/                  # configuraciones congeladas (tournament_v1, forecast_v1, events_sources)
+├── artifacts/                # artefactos compactos versionados (torneo, pronósticos, ablation, escenarios)
+├── configs/                  # configuraciones congeladas (tournament_v1, forecast_v1, ablation_v1, scenarios_v1)
 ├── data/                     # eventos curados versionados, documentación, snapshots crudos y Parquet locales
-├── docs/                     # roadmap, pipeline de datos y fichas metodológicas (Etapas 2–4)
+├── docs/                     # roadmap, pipeline de datos y fichas metodológicas (Etapas 2–6)
 ├── scripts/
 │   ├── ingest_bcch.py        # CLI idempotente de ingesta diaria BCCh
 │   ├── ingest_events.py      # CLI idempotente de ingesta y validación de eventos (Etapa 4)
 │   ├── run_tournament.py     # CLI reproducible del torneo de benchmarks
-│   └── run_forecasts.py      # CLI reproducible de Etapa 3 (ML cuantílico, GARCH-t y alertas)
+│   ├── run_forecasts.py      # CLI reproducible de Etapa 3 (ML cuantílico, GARCH-t y alertas)
+│   ├── run_ablation.py       # CLI reproducible de Etapa 5 (extracción LLM y ablation)
+│   └── run_scenarios.py      # CLI reproducible de Etapa 6 (exógenas BCCh y modelos condicionales)
 ├── src/radar_dolar/
 │   ├── config.py             # parámetros base (serie BCCh, zona horaria, corte)
 │   ├── ingestion/            # cliente API BCCh y snapshots inmutables

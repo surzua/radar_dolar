@@ -1284,7 +1284,7 @@ def build_conditional_surface_heatmap(
     fig.update_layout(
         title=(
             f"Superficie condicional 2D — {model_label} (h = {horizon_obs} obs.)<br>"
-            "<sup>Área gris en blanco = sin soporte histórico suficiente (extrapolación bloqueada)</sup>"
+            "<sup>Área gris = sin soporte histórico suficiente (extrapolación bloqueada)</sup>"
         ),
         xaxis_title="Variación supuesta del cobre (%)",
         yaxis_title="Variación supuesta del Dólar Global G6 (%)",
@@ -1336,7 +1336,8 @@ def build_conditional_sensitivity_chart(
         )
         hover_q50 = [
             (
-                f"<b>Δ Cobre: {r.copper_pct:+.1f}%</b> (Δ USDG fijo: {fixed_global_usd_pct:+.1f}%)<br>"
+                f"<b>Δ Cobre: {r.copper_pct:+.1f}%</b> "
+                f"(Δ USDG fijo: {fixed_global_usd_pct:+.1f}%)<br>"
                 f"q10: {format_clp(r.pred_price_q10, decimals=2)}<br>"
                 f"q50: {format_clp(r.pred_price_q50, decimals=2)}<br>"
                 f"q90: {format_clp(r.pred_price_q90, decimals=2)}<br>"
