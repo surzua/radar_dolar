@@ -42,6 +42,7 @@ SPLIT_LABELS: dict[str, str] = {
 
 STATUS_LABELS: dict[str, str] = {
     "active": "Activa (Etapa 3)",
+    "active_stage6": "Verificada y activa (Etapa 6 — Laboratorio de escenarios)",
     "planned_pending_verification": "Pendiente de verificación (fuente/licencia/corte)",
     "excluded_no_vintages": "Excluida (revisable sin vintages históricos)",
 }

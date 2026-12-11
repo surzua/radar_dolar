@@ -35,7 +35,12 @@ class FeatureSpec:
     publication_lag: str
     availability_rule: str
     revisable: bool
-    status: Literal["active", "planned_pending_verification", "excluded_no_vintages"]
+    status: Literal[
+        "active",
+        "active_stage6",
+        "planned_pending_verification",
+        "excluded_no_vintages",
+    ]
 
 
 ACTIVE_FEATURE_SPECS: tuple[FeatureSpec, ...] = (
@@ -319,25 +324,34 @@ ACTIVE_FEATURE_SPECS: tuple[FeatureSpec, ...] = (
 PLANNED_EXOGENOUS_SPECS: tuple[FeatureSpec, ...] = (
     FeatureSpec(
         name="copper_return_1d",
-        group="Exógenas candidatas",
-        description="Variación diaria del precio del cobre (Cochilco / BML).",
-        source="Por verificar (licencia, zona horaria y corte)",
-        frequency="Diaria",
-        publication_lag=">= 1 día hábil si cierre posterior a 18:00 Santiago",
-        availability_rule="Último cierre publicado estrictamente antes del corte 18:00 Santiago.",
+        group="Exógenas verificadas (Etapa 6)",
+        description="Variación diaria del precio del cobre refinado BML (USD/libra).",
+        source="BCCh (F019.PPB.PRE.100.D — BML / Cochilco)",
+        frequency="Diaria (días hábiles Chile)",
+        publication_lag="0 obs. en calendario BCCh (cierre BML Londres ~12:30 UTC)",
+        availability_rule=(
+            "Publicada por BCCh junto al dólar observado en la misma fecha de vigencia; "
+            "alineada causalmente por merge_asof backward sin filtración futura."
+        ),
         revisable=False,
-        status="planned_pending_verification",
+        status="active_stage6",
     ),
     FeatureSpec(
         name="broad_usd_return_1d",
-        group="Exógenas candidatas",
-        description="Variación diaria de índice amplio del dólar global.",
-        source="Por verificar (FRED / BIS, licencia y rezago)",
-        frequency="Diaria",
-        publication_lag="1–5 días hábiles según proveedor",
-        availability_rule="Unir por fecha efectiva de publicación, nunca por fecha de referencia.",
+        group="Exógenas verificadas (Etapa 6)",
+        description=(
+            "Variación diaria del Índice Dólar Global G6 sin CLP (USDG_BCCH_G6, "
+            "canasta geométrica EUR/JPY/GBP/CAD/SEK/CHF)."
+        ),
+        source="BCCh (paridades F072.{EUR,JPY,GBP,CAD,SEK,CHF}.USD.N.O.D)",
+        frequency="Diaria (días hábiles Chile)",
+        publication_lag="0 obs. en calendario BCCh (publicada junto al dólar observado)",
+        availability_rule=(
+            "Construida exclusivamente desde paridades extranjeras por 1 USD (0% CLP); "
+            "alineada causalmente por merge_asof backward sin rezago semanal."
+        ),
         revisable=False,
-        status="planned_pending_verification",
+        status="active_stage6",
     ),
     FeatureSpec(
         name="peer_fx_basket_return_1d",
