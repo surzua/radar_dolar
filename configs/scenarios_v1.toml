@@ -11,9 +11,10 @@ horizons_obs = [1, 5, 20]
 quantiles = [0.10, 0.50, 0.90]
 
 # Misma partición cronológica estricta y embargo de h observaciones que Etapas 2, 3 y 5
+# Reentrenamiento walk-forward cada 42 obs. (~2 meses hábiles) + borde dev/holdout + último corte
 rolling_window_obs = 252
 min_warmup_obs = 252
-refit_step_obs = 21
+refit_step_obs = 42
 development_end_date = "2024-12-31"
 
 # Incertidumbre en evaluación retrospectiva mediante circular moving block bootstrap

@@ -319,6 +319,7 @@ def run_conditional_scenario_backtest(
         raise ValueError(msg)
 
     obs_dates = feat_df["observation_date"].tolist()
+    dev_end_idx = max((i for i, d in enumerate(obs_dates) if d <= cfg.development_end_date), default=-1)
     prices = feat_df["usd_clp"].to_numpy(dtype=float)
     last_idx = n_obs - 1
     last_date = obs_dates[last_idx]
@@ -326,7 +327,7 @@ def run_conditional_scenario_backtest(
         panel_df["version"].iloc[-1] if "version" in panel_df.columns else "local_panel"
     )
 
-    rw_model = NaiveZeroReturnBenchmark(window_obs=cfg.rolling_window_obs)
+    rw_model = NaiveZeroReturnBenchmark(rolling_window_obs=cfg.rolling_window_obs)
 
     prediction_records: list[dict[str, Any]] = []
     episodes_frames: list[pd.DataFrame] = []
@@ -345,8 +346,12 @@ def run_conditional_scenario_backtest(
             continue
 
         h_df["split"] = [
-            _assign_split(c_date, t_date, cfg.development_end_date)
-            for c_date, t_date in zip(h_df["cutoff_date"], h_df["target_date"], strict=True)
+            _assign_split(
+                cutoff_idx=int(c_idx),
+                target_idx=int(t_idx),
+                dev_end_idx=dev_end_idx,
+            )
+            for c_idx, t_idx in zip(h_df["cutoff_index"], h_df["target_index"], strict=True)
         ]
 
         # Guardar nube de episodios maduros (después del warmup de features para consistencia)
@@ -380,27 +385,22 @@ def run_conditional_scenario_backtest(
         x_lgb_mat = h_df[list(LGBM_CONDITIONAL_FEATURE_COLUMNS)].to_numpy(dtype=float)
         y_all = h_df["actual_return"].to_numpy(dtype=float)
 
-        refit_indices = _build_refit_schedule(
-            obs_dates=obs_dates,
-            first_eval_idx=first_eval_idx,
-            last_eval_idx=last_idx - h,
+        refit_anchors = _build_refit_schedule(
+            first_cutoff=first_eval_idx,
+            n_total=last_idx - h + 1,
             refit_step_obs=cfg.refit_step_obs,
-            development_end_date=cfg.development_end_date,
+            dev_end_idx=dev_end_idx,
         )
 
         embargo_cutoffs: set[int] = set()
-        exog_model: LightGBMQuantileModel | None = None
-        lin_model: LinearQuantileConditionalModel | None = None
-        lgb_cond_model: LightGBMConditionalModel | None = None
-
+        # 1. Benchmark incondicional RW (estrictamente ex ante en cada corte)
         for t_idx in range(first_eval_idx, last_idx - h + 1):
             row_pos = row_by_cutoff.get(t_idx)
             if row_pos is None:
                 continue
-
             c_date = obs_dates[t_idx]
             t_date = obs_dates[t_idx + h]
-            split = _assign_split(c_date, t_date, cfg.development_end_date)
+            split = _assign_split(cutoff_idx=t_idx, target_idx=t_idx + h, dev_end_idx=dev_end_idx)
             if split == "embargo":
                 embargo_cutoffs.add(t_idx)
 
@@ -408,10 +408,12 @@ def run_conditional_scenario_backtest(
             act_price = float(prices[t_idx + h])
             act_ret = float(y_all[row_pos])
 
-            # 1. Benchmark incondicional RW (estrictamente ex ante)
             matured_end = t_idx - h
             past_rets = np.log(prices[h : matured_end + h + 1] / prices[: matured_end + 1])
-            rw_fc = rw_model.predict(past_rets, reference_price_clp=ref_price)
+            rw_fc = rw_model.predict(
+                reference_price_clp=ref_price,
+                past_matured_returns=past_rets,
+            )
             prediction_records.append(
                 {
                     "model_id": "unconditional_rw",
@@ -438,55 +440,78 @@ def run_conditional_scenario_backtest(
                 }
             )
 
-            # Reentrenar walk-forward solo con pares maduros s + h <= t_idx
-            if t_idx in refit_indices or lin_model is None:
-                train_mask = (matured_cutoffs >= MIN_CONDITIONAL_HISTORY_OBS) & (
-                    matured_cutoffs + h <= t_idx
-                )
-                if int(np.sum(train_mask)) >= 35:
-                    y_tr = y_all[train_mask]
-                    exog_model = LightGBMQuantileModel(config=cfg.lgbm_config).fit(
-                        x_exog_lag_mat[train_mask],
-                        y_tr,
-                        feature_names=ALL_CAUSAL_EXOGENOUS_STATE_COLUMNS,
-                    )
-                    lin_model = LinearQuantileConditionalModel(config=cfg.linear_config).fit(
-                        x_lin_mat[train_mask],
-                        y_tr,
-                        feature_names=LINEAR_CONDITIONAL_FEATURE_COLUMNS,
-                    )
-                    lgb_cond_model = LightGBMConditionalModel(config=cfg.lgbm_config).fit(
-                        x_lgb_mat[train_mask],
-                        y_tr,
-                        feature_names=LGBM_CONDITIONAL_FEATURE_COLUMNS,
-                    )
+        # 2. Modelos ML y condicionales por bloques walk-forward (predicción vectorizada por bloque)
+        for seg_idx, anchor_t in enumerate(refit_anchors):
+            next_anchor = (
+                refit_anchors[seg_idx + 1]
+                if seg_idx + 1 < len(refit_anchors)
+                else (last_idx - h + 1)
+            )
+            seg_cutoffs = [
+                t_idx for t_idx in range(anchor_t, next_anchor) if t_idx in row_by_cutoff
+            ]
+            if not seg_cutoffs:
+                continue
 
-            if exog_model is not None and lin_model is not None and lgb_cond_model is not None:
-                ref_arr = np.asarray([ref_price], dtype=float)
-                exog_fc = exog_model.predict_batch(x_exog_lag_mat[row_pos : row_pos + 1], ref_arr)[
-                    0
-                ]
-                lin_fc = lin_model.predict_batch(x_lin_mat[row_pos : row_pos + 1], ref_arr)[0]
-                lgb_fc = lgb_cond_model.predict_batch(x_lgb_mat[row_pos : row_pos + 1], ref_arr)[0]
+            train_mask = (matured_cutoffs >= MIN_CONDITIONAL_HISTORY_OBS) & (
+                matured_cutoffs + h <= anchor_t
+            )
+            if int(np.sum(train_mask)) < 35:
+                continue
+
+            y_tr = y_all[train_mask]
+            exog_model = LightGBMQuantileModel(config=cfg.lgbm_config).fit(
+                x_exog_lag_mat[train_mask],
+                y_tr,
+                feature_names=ALL_CAUSAL_EXOGENOUS_STATE_COLUMNS,
+            )
+            lin_model = LinearQuantileConditionalModel(config=cfg.linear_config).fit(
+                x_lin_mat[train_mask],
+                y_tr,
+                feature_names=LINEAR_CONDITIONAL_FEATURE_COLUMNS,
+            )
+            lgb_cond_model = LightGBMConditionalModel(config=cfg.lgbm_config).fit(
+                x_lgb_mat[train_mask],
+                y_tr,
+                feature_names=LGBM_CONDITIONAL_FEATURE_COLUMNS,
+            )
+
+            seg_rows = [row_by_cutoff[t_idx] for t_idx in seg_cutoffs]
+            seg_prices = np.asarray([float(prices[t_idx]) for t_idx in seg_cutoffs], dtype=float)
+
+            exog_fcs = exog_model.predict_batch(x_exog_lag_mat[seg_rows], seg_prices)
+            lin_fcs = lin_model.predict_batch(x_lin_mat[seg_rows], seg_prices)
+            lgb_fcs = lgb_cond_model.predict_batch(x_lgb_mat[seg_rows], seg_prices)
+
+            for local_i, t_idx in enumerate(seg_cutoffs):
+                row_pos = seg_rows[local_i]
+                c_date = obs_dates[t_idx]
+                t_date = obs_dates[t_idx + h]
+                split = _assign_split(
+                    cutoff_idx=t_idx, target_idx=t_idx + h, dev_end_idx=dev_end_idx
+                )
+                ref_price = float(prices[t_idx])
+                act_price = float(prices[t_idx + h])
+                act_ret = float(y_all[row_pos])
 
                 for model_id, model_name, regime, fc in (
                     (
                         "exogenous_lagged_lgbm",
                         "LightGBM ex ante (endógenas + rezagos Cu/USDG)",
                         "ex_ante_operational",
-                        exog_fc,
+                        exog_fcs[local_i],
                     ),
                     (
                         "conditional_linear_qr",
                         lin_model.display_name,
                         "conditional_retrospective_oracle",
-                        lin_fc,
+                        lin_fcs[local_i],
                     ),
                     (
                         "conditional_lgbm_qr",
                         lgb_cond_model.display_name,
                         "conditional_retrospective_oracle",
-                        lgb_fc,
+                        lgb_fcs[local_i],
                     ),
                 ):
                     prediction_records.append(
@@ -533,7 +558,10 @@ def run_conditional_scenario_backtest(
 
         # Distribución incondicional de referencia al corte más reciente (sin suponer futuro)
         full_past_rets = np.log(prices[h : last_idx + 1] / prices[: last_idx - h + 1])
-        latest_rw_fc = rw_model.predict(full_past_rets, reference_price_clp=float(prices[last_idx]))
+        latest_rw_fc = rw_model.predict(
+            reference_price_clp=float(prices[last_idx]),
+            past_matured_returns=full_past_rets,
+        )
         uncond_latest_records.append(
             {
                 "horizon_obs": h,

@@ -1,4 +1,4 @@
-"""Smoke tests deterministas de las páginas Streamlit (Etapas 0 a 5)."""
+"""Smoke tests deterministas de las páginas Streamlit (Etapas 0 a 6)."""
 
 from __future__ import annotations
 
@@ -14,9 +14,11 @@ from radar_dolar.evaluation import (
     RETROSPECTIVE_KNOWLEDGE_WARNING,
     AblationConfig,
     ForecastConfig,
+    ScenariosConfig,
     TournamentConfig,
     run_ablation_experiment,
     run_benchmark_backtest,
+    run_conditional_scenario_backtest,
     run_probabilistic_backtest,
 )
 from radar_dolar.forecasts import LightGBMQuantileConfig, ShockClassifierConfig
@@ -38,8 +40,11 @@ from radar_dolar.pipelines import (
     ForecastArtifacts,
     ForecastLoadOutcome,
     HistoryLoadOutcome,
+    ScenarioArtifacts,
+    ScenariosLoadOutcome,
     TournamentLoadOutcome,
 )
+from radar_dolar.scenarios import LinearQuantileConfig, SupportConfig
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 HOME_PATH = ROOT_DIR / "app" / "Home.py"
@@ -48,6 +53,7 @@ TORNEO_PATH = ROOT_DIR / "app" / "pages" / "2_Torneo.py"
 PRONOSTICO_PATH = ROOT_DIR / "app" / "pages" / "3_Pronostico.py"
 EVENTOS_PATH = ROOT_DIR / "app" / "pages" / "4_Eventos.py"
 NOTICIAS_LLM_PATH = ROOT_DIR / "app" / "pages" / "5_Noticias_LLM.py"
+ESCENARIOS_PATH = ROOT_DIR / "app" / "pages" / "6_Escenarios.py"
 
 
 def test_home_app_renders_cleanly_in_manual_mode(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -454,3 +460,86 @@ def test_noticias_llm_page_renders_ablation_audit_and_ledger(
     assert "¿Aportan las noticias?" in at.title[0].value
     assert len(at.metric) >= 10
     assert len(at.dataframe) >= 4
+
+
+def test_escenarios_page_renders_conditional_lab_and_blocks_out_of_support(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rng = np.random.default_rng(77)
+    dates = pd.bdate_range("2024-01-02", periods=240).date
+    cu_ret = rng.normal(0.0, 0.013, size=len(dates))
+    usdg_ret = -0.3 * cu_ret + rng.normal(0.0, 0.005, size=len(dates))
+    clp_ret = -0.4 * cu_ret + 0.6 * usdg_ret + rng.normal(0.0, 0.005, size=len(dates))
+    panel = pd.DataFrame(
+        {
+            "observation_date": dates,
+            "usd_clp": 960.0 * np.exp(np.cumsum(clp_ret)),
+            "copper_usd_lb": 4.3 * np.exp(np.cumsum(cu_ret)),
+            "global_usd_index": 100.0 * np.exp(np.cumsum(usdg_ret)),
+            "version": "v_smoke_e6",
+        }
+    )
+    cfg = ScenariosConfig(
+        scenarios_id="scenarios_smoke",
+        horizons_obs=(1, 5),
+        rolling_window_obs=60,
+        min_warmup_obs=70,
+        refit_step_obs=35,
+        development_end_date=dates[175],
+        bootstrap_replicates=60,
+        support_config=SupportConfig(min_neighbors_allowed=5, high_support_neighbors=15),
+        grid_points_per_axis=7,
+        linear_config=LinearQuantileConfig(alpha=0.001),
+        lgbm_config=LightGBMQuantileConfig(n_estimators=20, min_child_samples=15, random_state=42),
+    )
+    res = run_conditional_scenario_backtest(panel, config=cfg, data_version="v_smoke_e6")
+    manifest = {
+        "scenarios_id": cfg.scenarios_id,
+        "data_version": "v_smoke_e6",
+        "generated_at_santiago": "2026-12-10T21:15:00-03:00",
+        "latest_cutoff_date": res.latest_state["cutoff_date"],
+        "sources": {
+            "usd_clp": "F073.TCO.PRE.Z.D",
+            "copper": "F019.PPB.PRE.100.D",
+        },
+        "config": cfg.to_dict(),
+    }
+    artifacts = ScenarioArtifacts(
+        metrics_overall_df=res.metrics_overall_df,
+        metrics_by_year_df=res.metrics_by_year_df,
+        model_comparison_df=res.model_comparison_df,
+        historical_episodes_df=res.historical_episodes_df,
+        unconditional_latest_df=res.unconditional_latest_df,
+        response_surface_grid_df=res.response_surface_grid_df,
+        models_payload=res.fitted_models_payload,
+        manifest=manifest,
+    )
+
+    monkeypatch.setattr(
+        "radar_dolar.pipelines.get_scenarios_with_fallback",
+        lambda **_: ScenariosLoadOutcome(
+            artifacts=artifacts,
+            mode="precomputed",
+            message="Artefactos deterministas de escenarios.",
+        ),
+    )
+
+    at = AppTest.from_file(str(ESCENARIOS_PATH), default_timeout=25)
+    at.run()
+
+    assert not at.exception
+    assert len(at.title) == 1
+    assert "Laboratorio de escenarios" in at.title[0].value
+    assert len(at.metric) >= 8
+    assert len(at.dataframe) >= 3
+
+    # Mover ambos sliders a un extremo fuera de soporte 2D y verificar bloqueo explícito
+    cu_slider = at.slider[0]
+    usdg_slider = at.slider[1]
+    cu_slider.set_value(cu_slider.max)
+    usdg_slider.set_value(usdg_slider.max)
+    at.run()
+
+    assert not at.exception
+    error_texts = "\n".join(err.value for err in at.error)
+    assert "Extrapolación bloqueada" in error_texts or "Fuera de soporte" in error_texts

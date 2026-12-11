@@ -89,7 +89,7 @@ class LinearQuantileConditionalModel:
             reg = QuantileRegressor(
                 quantile=q,
                 alpha=self.config.alpha,
-                solver="highs",
+                solver="highs-ipm",
             )
             reg.fit(x_scaled, y_arr)
             intercepts[q] = float(reg.intercept_)
@@ -420,8 +420,37 @@ def build_response_surface_grid(
             )
 
     rows: list[dict[str, Any]] = []
+    supported_indices = [idx for idx, node in enumerate(grid_nodes) if not node["is_blocked"]]
     for model_id, model in models_by_id.items():
-        for node in grid_nodes:
+        fc_by_node: dict[int, ProbabilisticForecast] = {}
+        if supported_indices:
+            feature_cols = (
+                model.feature_names_
+                if model.feature_names_
+                else (
+                    LINEAR_CONDITIONAL_FEATURE_COLUMNS
+                    if isinstance(model, LinearQuantileConditionalModel)
+                    else LGBM_CONDITIONAL_FEATURE_COLUMNS
+                )
+            )
+            x_batch = np.vstack(
+                [
+                    build_single_scenario_feature_vector(
+                        latest_state,
+                        copper_return=pct_change_to_log_return(grid_nodes[idx]["copper_pct"]),
+                        global_usd_return=pct_change_to_log_return(
+                            grid_nodes[idx]["global_usd_pct"]
+                        ),
+                        feature_columns=feature_cols,
+                    )
+                    for idx in supported_indices
+                ]
+            )
+            ref_arr = np.full(len(supported_indices), float(reference_price_clp), dtype=float)
+            preds = model.predict_batch(x_batch, ref_arr)
+            fc_by_node = dict(zip(supported_indices, preds, strict=True))
+
+        for idx, node in enumerate(grid_nodes):
             if node["is_blocked"]:
                 rows.append(
                     {
@@ -441,13 +470,7 @@ def build_response_surface_grid(
                     }
                 )
             else:
-                fc = predict_single_conditional_scenario(
-                    model,
-                    latest_state=latest_state,
-                    reference_price_clp=reference_price_clp,
-                    copper_pct=node["copper_pct"],
-                    global_usd_pct=node["global_usd_pct"],
-                )
+                fc = fc_by_node[idx]
                 rows.append(
                     {
                         "horizon_obs": int(horizon_obs),

@@ -960,3 +960,428 @@ def build_audit_confidence_chart(audit_confidence_df: pd.DataFrame) -> go.Figure
         height=330,
     )
     return fig
+
+
+_SUPPORT_MARKER_COLORS: dict[str, str] = {
+    "supported": "#0f766e",
+    "low_support": "#d97706",
+    "out_of_support_blocked": "#dc2626",
+}
+
+
+def build_scenario_support_2d_chart(
+    episodes_df: pd.DataFrame,
+    *,
+    copper_pct: float,
+    global_usd_pct: float,
+    support_status: str,
+    n_comparable: int,
+    horizon_obs: int,
+    ellipse_95_xy: tuple[np.ndarray, np.ndarray],
+    neighbor_xy: tuple[np.ndarray, np.ndarray],
+    hull_xy: tuple[np.ndarray, np.ndarray] | None = None,
+    nearest_supported_xy: tuple[float, float] | None = None,
+) -> go.Figure:
+    """Mapa 2D de soporte histórico conjunto (Δ% Cobre vs. Δ% Dólar Global)."""
+    cu_hist = np.expm1(episodes_df["scenario_copper_return"].to_numpy(dtype=float)) * 100.0
+    usdg_hist = np.expm1(episodes_df["scenario_global_usd_return"].to_numpy(dtype=float)) * 100.0
+    clp_hist = np.expm1(episodes_df["actual_return"].to_numpy(dtype=float)) * 100.0
+    cmax = max(2.0, float(np.quantile(np.abs(clp_hist), 0.96)))
+
+    hover_hist = [
+        (
+            f"<b>{c_date} → {t_date}</b><br>"
+            f"Δ Cobre: {cu:+.2f}%<br>"
+            f"Δ Dólar Global G6: {usdg:+.2f}%<br>"
+            f"Δ USD/CLP observado: {clp:+.2f}%"
+        )
+        for c_date, t_date, cu, usdg, clp in zip(
+            episodes_df["cutoff_date"].astype(str).tolist(),
+            episodes_df["target_date"].astype(str).tolist(),
+            cu_hist.tolist(),
+            usdg_hist.tolist(),
+            clp_hist.tolist(),
+            strict=True,
+        )
+    ]
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=cu_hist,
+            y=usdg_hist,
+            mode="markers",
+            name="Episodios históricos maduros",
+            marker={
+                "size": 5.5,
+                "opacity": 0.55,
+                "color": clp_hist,
+                "colorscale": "RdBu_r",
+                "cmin": -cmax,
+                "cmax": cmax,
+                "colorbar": {"title": "Δ% USD/CLP", "ticksuffix": "%", "thickness": 12},
+            },
+            hovertemplate="%{customdata}<extra></extra>",
+            customdata=hover_hist,
+        )
+    )
+
+    if hull_xy is not None:
+        fig.add_trace(
+            go.Scatter(
+                x=hull_xy[0],
+                y=hull_xy[1],
+                mode="lines",
+                name="Envolvente histórica 2D",
+                line={"color": "#64748b", "width": 1.3, "dash": "dot"},
+                hoverinfo="skip",
+            )
+        )
+
+    fig.add_trace(
+        go.Scatter(
+            x=ellipse_95_xy[0],
+            y=ellipse_95_xy[1],
+            mode="lines",
+            name="Contorno 95% Mahalanobis",
+            line={"color": "#1e293b", "width": 1.8, "dash": "dash"},
+            hoverinfo="skip",
+        )
+    )
+
+    marker_color = _SUPPORT_MARKER_COLORS.get(support_status, "#1d4ed8")
+    fig.add_trace(
+        go.Scatter(
+            x=neighbor_xy[0],
+            y=neighbor_xy[1],
+            mode="lines",
+            name=f"Vecindad local ({n_comparable} obs.)",
+            fill="toself",
+            fillcolor="rgba(37, 99, 235, 0.12)"
+            if support_status != "out_of_support_blocked"
+            else "rgba(220, 38, 38, 0.12)",
+            line={"color": marker_color, "width": 1.8},
+            hoverinfo="skip",
+        )
+    )
+
+    if support_status == "out_of_support_blocked" and nearest_supported_xy is not None:
+        fig.add_trace(
+            go.Scatter(
+                x=[copper_pct, nearest_supported_xy[0]],
+                y=[global_usd_pct, nearest_supported_xy[1]],
+                mode="lines+markers",
+                name="Borde soportado más cercano",
+                line={"color": "#0f766e", "width": 2, "dash": "dot"},
+                marker={"size": [0, 10], "symbol": "diamond", "color": "#0f766e"},
+                hovertemplate=(
+                    "Borde soportado más cercano<br>"
+                    "Δ Cobre: %{x:+.1f}% · Δ USD Global: %{y:+.1f}%<extra></extra>"
+                ),
+            )
+        )
+
+    fig.add_trace(
+        go.Scatter(
+            x=[copper_pct],
+            y=[global_usd_pct],
+            mode="markers",
+            name="Escenario elegido",
+            marker={
+                "size": 16,
+                "symbol": "star",
+                "color": marker_color,
+                "line": {"color": "#ffffff", "width": 1.6},
+            },
+            hovertemplate=(
+                "<b>Escenario elegido</b><br>"
+                f"Δ Cobre: {copper_pct:+.1f}%<br>"
+                f"Δ Dólar Global G6: {global_usd_pct:+.1f}%<br>"
+                f"Episodios comparables: {n_comparable}<extra></extra>"
+            ),
+        )
+    )
+
+    fig.add_vline(x=0.0, line_color="#cbd5e1", line_width=1)
+    fig.add_hline(y=0.0, line_color="#cbd5e1", line_width=1)
+    fig.update_layout(
+        title=(
+            f"Mapa 2D de soporte histórico conjunto (h = {horizon_obs} obs. · "
+            f"{len(episodes_df)} episodios maduros)"
+        ),
+        xaxis_title="Variación del cobre BML en h obs. (%)",
+        yaxis_title="Variación del Dólar Global G6 en h obs. (%)",
+        xaxis={"ticksuffix": "%"},
+        yaxis={"ticksuffix": "%"},
+        legend={"orientation": "h", "yanchor": "top", "y": -0.20, "xanchor": "left", "x": 0},
+        margin={"t": 65, "r": 20, "b": 105, "l": 65},
+        height=470,
+    )
+    return fig
+
+
+def build_conditional_vs_unconditional_chart(
+    *,
+    reference_price_clp: float,
+    horizon_obs: int,
+    uncond_prices: tuple[float, float, float] | None,
+    cond_prices: tuple[float, float, float] | None,
+    emp_prices: tuple[float, float, float] | None,
+    model_label: str,
+    n_comparable: int,
+) -> go.Figure:
+    """Compara bandas 80% [q10, q50, q90] en CLP/USD: incondicional vs. condicional vs. vecinos."""
+    rows: list[tuple[str, float, float, float, str]] = []
+    if uncond_prices is not None:
+        rows.append(
+            (
+                "Incondicional al corte t<br>(sin suponer el futuro)",
+                uncond_prices[0],
+                uncond_prices[1],
+                uncond_prices[2],
+                "#64748b",
+            )
+        )
+    if cond_prices is not None:
+        rows.append(
+            (
+                f"Condicional al escenario<br>({model_label})",
+                cond_prices[0],
+                cond_prices[1],
+                cond_prices[2],
+                "#1d4ed8",
+            )
+        )
+    if emp_prices is not None:
+        rows.append(
+            (
+                f"Empírico de vecinos 2D<br>({n_comparable} episodios)",
+                emp_prices[0],
+                emp_prices[1],
+                emp_prices[2],
+                "#0f766e",
+            )
+        )
+
+    fig = go.Figure()
+    for label, q10, q50, q90, color in rows:
+        fig.add_trace(
+            go.Scatter(
+                x=[q10, q90],
+                y=[label, label],
+                mode="lines",
+                line={"color": color, "width": 12},
+                opacity=0.30,
+                showlegend=False,
+                hoverinfo="skip",
+            )
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=[q10, q50, q90],
+                y=[label, label, label],
+                mode="markers+text",
+                marker={
+                    "size": [9, 14, 9],
+                    "color": [color, color, color],
+                    "symbol": ["line-ns-open", "diamond", "line-ns-open"],
+                    "line": {"color": color, "width": 2.4},
+                },
+                text=[
+                    f"q10: {format_clp(q10, decimals=0)}",
+                    f"<b>q50: {format_clp(q50, decimals=1)}</b>",
+                    f"q90: {format_clp(q90, decimals=0)}",
+                ],
+                textposition=["bottom center", "top center", "bottom center"],
+                showlegend=False,
+                hovertemplate=(
+                    f"<b>{label.replace('<br>', ' ')}</b><br>"
+                    f"q10: {format_clp(q10, decimals=2)} CLP/USD<br>"
+                    f"q50: {format_clp(q50, decimals=2)} CLP/USD<br>"
+                    f"q90: {format_clp(q90, decimals=2)} CLP/USD<extra></extra>"
+                ),
+            )
+        )
+
+    fig.add_vline(
+        x=reference_price_clp,
+        line_dash="dash",
+        line_color="#0f172a",
+        annotation_text=f"Hoy: {format_clp(reference_price_clp, decimals=2)}",
+        annotation_position="top right",
+    )
+    fig.update_layout(
+        title=(
+            f"Distribución condicional vs. referencia incondicional a h = {horizon_obs} obs. "
+            "(banda 80% [q10, q90])"
+        ),
+        xaxis_title="Tipo de cambio USD/CLP proyectado bajo el supuesto (CLP/USD)",
+        xaxis={"tickprefix": "$", "separatethousands": True},
+        margin={"t": 65, "r": 35, "b": 45, "l": 180},
+        height=320,
+    )
+    return fig
+
+
+def build_conditional_surface_heatmap(
+    grid_df: pd.DataFrame,
+    *,
+    copper_pct: float,
+    global_usd_pct: float,
+    horizon_obs: int,
+    model_label: str,
+) -> go.Figure:
+    """Mapa de calor 2D de la mediana condicional (Δ% USD/CLP) con máscara fuera de soporte."""
+    pivot_ret = (
+        grid_df.assign(pred_ret_pct=np.expm1(grid_df["pred_return_q50"]) * 100.0)
+        .pivot(index="global_usd_pct", columns="copper_pct", values="pred_ret_pct")
+        .sort_index()
+    )
+    pivot_n = grid_df.pivot(
+        index="global_usd_pct", columns="copper_pct", values="n_comparable_obs"
+    ).sort_index()
+
+    z_vals = pivot_ret.to_numpy(dtype=float)
+    valid_abs = np.abs(z_vals[np.isfinite(z_vals)])
+    zmax = max(1.5, float(np.quantile(valid_abs, 0.98))) if valid_abs.size else 3.0
+
+    fig = go.Figure(
+        data=[
+            go.Heatmap(
+                x=pivot_ret.columns.to_numpy(dtype=float),
+                y=pivot_ret.index.to_numpy(dtype=float),
+                z=z_vals,
+                customdata=pivot_n.to_numpy(dtype=float),
+                colorscale="RdBu_r",
+                zmid=0.0,
+                zmin=-zmax,
+                zmax=zmax,
+                colorbar={"title": "Mediana q50<br>(Δ% CLP)", "ticksuffix": "%", "thickness": 12},
+                hovertemplate=(
+                    "Δ Cobre: %{x:+.1f}%<br>"
+                    "Δ Dólar Global: %{y:+.1f}%<br>"
+                    "Mediana condicional USD/CLP: %{z:+.2f}%<br>"
+                    "Vecinos históricos: %{customdata:.0f}<extra></extra>"
+                ),
+            )
+        ]
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=[copper_pct],
+            y=[global_usd_pct],
+            mode="markers",
+            name="Escenario elegido",
+            marker={
+                "size": 15,
+                "symbol": "star",
+                "color": "#0f172a",
+                "line": {"color": "#ffffff", "width": 1.8},
+            },
+            hoverinfo="skip",
+        )
+    )
+    fig.update_layout(
+        title=(
+            f"Superficie condicional 2D — {model_label} (h = {horizon_obs} obs.)<br>"
+            "<sup>Área gris en blanco = sin soporte histórico suficiente (extrapolación bloqueada)</sup>"
+        ),
+        xaxis_title="Variación supuesta del cobre (%)",
+        yaxis_title="Variación supuesta del Dólar Global G6 (%)",
+        xaxis={"ticksuffix": "%"},
+        yaxis={"ticksuffix": "%"},
+        plot_bgcolor="#e2e8f0",
+        showlegend=False,
+        margin={"t": 80, "r": 20, "b": 45, "l": 65},
+        height=430,
+    )
+    return fig
+
+
+def build_conditional_sensitivity_chart(
+    curve_df: pd.DataFrame,
+    *,
+    selected_copper_pct: float,
+    fixed_global_usd_pct: float,
+    reference_price_clp: float,
+    horizon_obs: int,
+    model_label: str,
+) -> go.Figure:
+    """Curva de sensibilidad condicional [q10, q50, q90] al variar cobre (solo zona con soporte)."""
+    supported = curve_df.loc[~curve_df["is_blocked"]].sort_values("copper_pct")
+    fig = go.Figure()
+
+    if not supported.empty:
+        fig.add_trace(
+            go.Scatter(
+                x=supported["copper_pct"],
+                y=supported["pred_price_q90"],
+                mode="lines",
+                line={"width": 0},
+                showlegend=False,
+                hoverinfo="skip",
+            )
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=supported["copper_pct"],
+                y=supported["pred_price_q10"],
+                mode="lines",
+                line={"width": 0},
+                fill="tonexty",
+                fillcolor="rgba(37, 99, 235, 0.18)",
+                name="Banda condicional 80% [q10, q90]",
+                hoverinfo="skip",
+            )
+        )
+        hover_q50 = [
+            (
+                f"<b>Δ Cobre: {r.copper_pct:+.1f}%</b> (Δ USDG fijo: {fixed_global_usd_pct:+.1f}%)<br>"
+                f"q10: {format_clp(r.pred_price_q10, decimals=2)}<br>"
+                f"q50: {format_clp(r.pred_price_q50, decimals=2)}<br>"
+                f"q90: {format_clp(r.pred_price_q90, decimals=2)}<br>"
+                f"Vecinos históricos: {int(r.n_comparable_obs)}"
+            )
+            for r in supported.itertuples(index=False)
+        ]
+        fig.add_trace(
+            go.Scatter(
+                x=supported["copper_pct"],
+                y=supported["pred_price_q50"],
+                mode="lines",
+                name=f"Mediana condicional q50 ({model_label})",
+                line={"color": "#1d4ed8", "width": 2.4},
+                hovertemplate="%{customdata}<extra></extra>",
+                customdata=hover_q50,
+            )
+        )
+
+    fig.add_hline(
+        y=reference_price_clp,
+        line_dash="dash",
+        line_color="#64748b",
+        annotation_text=f"Hoy: {format_clp(reference_price_clp, decimals=2)}",
+        annotation_position="top left",
+    )
+    fig.add_vline(
+        x=selected_copper_pct,
+        line_dash="dot",
+        line_color="#dc2626",
+        annotation_text=f"Tu supuesto: {selected_copper_pct:+.1f}%",
+        annotation_position="top right",
+    )
+    fig.update_layout(
+        title=(
+            f"Sensibilidad condicional al cobre (fijando Δ Dólar Global = "
+            f"{fixed_global_usd_pct:+.1f}%, h = {horizon_obs} obs.)<br>"
+            "<sup>Solo se grafica la región con soporte histórico válido (sin extrapolación)</sup>"
+        ),
+        xaxis_title="Variación supuesta del cobre BML (%)",
+        yaxis_title="CLP por USD",
+        xaxis={"ticksuffix": "%"},
+        yaxis={"tickprefix": "$", "separatethousands": True},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+        margin={"t": 85, "r": 20, "b": 45, "l": 70},
+        height=390,
+    )
+    return fig
