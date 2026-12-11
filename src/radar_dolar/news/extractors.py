@@ -116,7 +116,7 @@ class LLMSettings:
 
     backend: Literal["local_rule", "gemini", "openai_compatible"] = "local_rule"
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     llm_api_key: str | None = None
     llm_base_url: str = "http://localhost:11434/v1"
     llm_model: str = "qwen2.5:7b"
@@ -158,7 +158,7 @@ class LLMSettings:
         gemini_key = _clean_opt_str(data.get("GEMINI_API_KEY")) or _clean_opt_str(
             data.get("GOOGLE_API_KEY")
         )
-        gemini_model = _clean_opt_str(data.get("GEMINI_MODEL")) or "gemini-2.0-flash"
+        gemini_model = _clean_opt_str(data.get("GEMINI_MODEL")) or "gemini-3.5-flash-lite"
         llm_key = _clean_opt_str(data.get("LLM_API_KEY")) or _clean_opt_str(
             data.get("OPENAI_API_KEY")
         )
@@ -198,6 +198,7 @@ class LLMSettings:
             return GeminiAPIExtractor(
                 api_key=self.gemini_api_key,
                 model_version=self.gemini_model,
+                request_delay_seconds=0.35,
             )
         if self.backend == "openai_compatible":
             return OpenAICompatibleLLMExtractor(
@@ -516,10 +517,12 @@ class GeminiAPIExtractor:
         self,
         *,
         api_key: str,
-        model_version: str = "gemini-2.0-flash",
-        timeout_seconds: float = 25.0,
-        cost_per_1m_input_usd: float = 0.10,
-        cost_per_1m_output_usd: float = 0.40,
+        model_version: str = "gemini-3.5-flash-lite",
+        timeout_seconds: float = 30.0,
+        max_retries: int = 3,
+        request_delay_seconds: float = 0.0,
+        cost_per_1m_input_usd: float = 0.0,
+        cost_per_1m_output_usd: float = 0.0,
         session: requests.Session | None = None,
     ) -> None:
         if not api_key.strip():
@@ -528,6 +531,8 @@ class GeminiAPIExtractor:
         self.api_key = api_key.strip()
         self.model_version = model_version.strip()
         self.timeout_seconds = timeout_seconds
+        self.max_retries = max(0, max_retries)
+        self.request_delay_seconds = max(0.0, request_delay_seconds)
         self.cost_per_1m_input_usd = cost_per_1m_input_usd
         self.cost_per_1m_output_usd = cost_per_1m_output_usd
         self._session = session or requests.Session()
@@ -535,8 +540,8 @@ class GeminiAPIExtractor:
     @classmethod
     def from_env(cls) -> GeminiAPIExtractor:
         key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
-        model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
-        return cls(api_key=key, model_version=model)
+        model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        return cls(api_key=key, model_version=model, request_delay_seconds=0.35)
 
     def extract_single(
         self,
@@ -551,6 +556,10 @@ class GeminiAPIExtractor:
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{self.model_version}:generateContent"
         )
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self.api_key,
+        }
         body = {
             "systemInstruction": {"parts": [{"text": prompt_text}]},
             "contents": [{"role": "user", "parts": [{"text": _build_user_message(event_row)}]}],
@@ -559,13 +568,25 @@ class GeminiAPIExtractor:
                 "responseMimeType": "application/json",
             },
         }
-        resp = self._session.post(
-            endpoint,
-            params={"key": self.api_key},
-            json=body,
-            timeout=self.timeout_seconds,
-        )
-        resp.raise_for_status()
+        if self.request_delay_seconds > 0.0:
+            time.sleep(self.request_delay_seconds)
+
+        resp: requests.Response | None = None
+        for attempt in range(self.max_retries + 1):
+            resp = self._session.post(
+                endpoint,
+                headers=headers,
+                json=body,
+                timeout=self.timeout_seconds,
+            )
+            status = getattr(resp, "status_code", 200)
+            if status in {429, 503} and attempt < self.max_retries:
+                time.sleep(2.0 * (2**attempt))
+                continue
+            resp.raise_for_status()
+            break
+
+        assert resp is not None
         data = resp.json()
         text = str(data["candidates"][0]["content"]["parts"][0]["text"])
         usage = data.get("usageMetadata") or {}

@@ -27,7 +27,7 @@ audit_sample_path = "data/events/audit_sample_v1.jsonl"
 prospective_ledger_path = "artifacts/prospective_ledger/frozen_extractions.jsonl"
 
 # Límites de seguridad, licencia y coste para APIs LLM externas
-max_llm_batch_size = 50
+max_llm_batch_size = 120
 max_llm_cost_usd = 0.50
 allowed_third_party_sources = [
   "fed_fomc_curated",

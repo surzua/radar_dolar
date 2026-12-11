@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "ablation_id": "ablation_v1",
-  "data_version": "v20261210T001432Z",
-  "latest_series_date": "2026-12-09",
-  "generated_at_utc": "2026-12-10T00:15:51.819099+00:00",
-  "generated_at_santiago": "2026-12-09T21:15:51.819099-03:00",
+  "data_version": "v20261210T235324Z",
+  "latest_series_date": "2026-12-10",
+  "generated_at_utc": "2026-12-10T23:58:54.723103+00:00",
+  "generated_at_santiago": "2026-12-10T20:58:54.723103-03:00",
   "timezone": "America/Santiago",
   "config": {
     "ablation_id": "ablation_v1",
@@ -32,7 +32,7 @@
     "manual_extractions_path": "data/events/extractions_manual.jsonl",
     "audit_sample_path": "data/events/audit_sample_v1.jsonl",
     "prospective_ledger_path": "artifacts/prospective_ledger/frozen_extractions.jsonl",
-    "max_llm_batch_size": 50,
+    "max_llm_batch_size": 120,
     "max_llm_cost_usd": 0.5,
     "allowed_third_party_sources": [
       "fed_fomc_curated",
@@ -72,32 +72,32 @@
   },
   "retrospective_warning": "Advertencia sobre conocimiento posterior: los modelos de lenguaje preentrenados pueden contener memoria de episodios históricos, por lo que una mejora retrospectiva no demuestra disponibilidad real de la señal en tiempo real. La validación estricta requiere acumular observaciones en el registro prospectivo congelado antes del cierre.",
   "extraction": {
-    "backend_name": "local_rule_baseline",
-    "model_version": "local_rule_baseline_v1",
+    "backend_name": "gemini_api",
+    "model_version": "gemini-3.5-flash-lite",
     "prompt_version": "extraction_v1",
     "prompt_sha256": "6a40a06e92f9b8b4",
-    "total_attempted": 110,
-    "succeeded": 110,
-    "failed": 0,
-    "skipped_license": 0,
-    "extraction_rate_pct": 100.0,
-    "total_input_tokens": 0,
-    "total_output_tokens": 0,
+    "total_attempted": 96,
+    "succeeded": 94,
+    "failed": 2,
+    "skipped_license": 14,
+    "extraction_rate_pct": 97.92,
+    "total_input_tokens": 55978,
+    "total_output_tokens": 9882,
     "total_cost_usd": 0.0,
-    "avg_latency_ms": 0.03
+    "avg_latency_ms": 2460.18
   },
   "audit": {
-    "n_audited": 24,
-    "topic_agreement_pct": 91.67,
-    "topic_cohens_kappa": 0.857,
-    "direction_agreement_pct": 95.83,
-    "direction_cohens_kappa": 0.934,
+    "n_audited": 15,
+    "topic_agreement_pct": 100.0,
+    "topic_cohens_kappa": 1.0,
+    "direction_agreement_pct": 100.0,
+    "direction_cohens_kappa": 1.0,
     "date_accuracy_pct": 100.0,
-    "ambiguous_cases_count": 6
+    "ambiguous_cases_count": 1
   },
   "prospective_ledger": {
     "ledger_path": "artifacts/prospective_ledger/frozen_extractions.jsonl",
-    "newly_frozen_count": 0,
-    "total_frozen_entries": 110
+    "newly_frozen_count": 94,
+    "total_frozen_entries": 204
   }
 }

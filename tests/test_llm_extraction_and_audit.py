@@ -97,7 +97,12 @@ def test_third_party_license_gate_blocks_unauthorized_sources() -> None:
     mock_session = MagicMock(spec=requests.Session)
     mock_session.post.return_value = mock_resp
 
-    gemini = GeminiAPIExtractor(api_key="test-key", session=mock_session)
+    gemini = GeminiAPIExtractor(
+        api_key="test-key",
+        cost_per_1m_input_usd=0.10,
+        cost_per_1m_output_usd=0.40,
+        session=mock_session,
+    )
     # Autorizar SOLO fed_fomc_curated -> cualquier otra fuente debe bloquearse por licencia
     batch = run_extraction_batch(
         events_df,
@@ -223,7 +228,7 @@ def test_llm_settings_resolution_order_and_secret_masking() -> None:
 
     # 2. GEMINI_API_KEY presente -> autodetección Gemini y sin exponer clave en repr
     s_gemini = LLMSettings.from_mapping(
-        {"GEMINI_API_KEY": "super-secret-key", "GEMINI_MODEL": "gemini-2.0-flash"}
+        {"GEMINI_API_KEY": "super-secret-key", "GEMINI_MODEL": "gemini-3.5-flash-lite"}
     )
     assert s_gemini.backend == "gemini"
     assert s_gemini.uses_third_party is True
