@@ -1,0 +1,37 @@
+name: Reporte de error (Bug)
+description: Reporta un error en la app, pipelines, cálculos o pruebas.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Descripción del problema
+      description: Explica qué ocurrió y qué esperabas ver.
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Componente afectado
+      options:
+        - App — Simulador (Home)
+        - App — Historia / Torneo / Pronóstico
+        - App — Eventos / Noticias LLM / Escenarios
+        - App — Estado y Comunidad
+        - Pipeline / CLI (`scripts/` o `src/radar_dolar/`)
+        - Notebooks / Documentación
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Pasos para reproducir
+      description: Incluye comandos (`uv run ...`), fecha/escenario o captura si aplica.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Entorno y versión
+      placeholder: "SO, versión de Python, commit o fecha observada en la app"

@@ -1,0 +1,38 @@
+# Configuración operativa congelada — Etapa 7 (Comunidad y operación)
+#
+# Define umbrales explícitos de frescura, política de degradación controlada,
+# cadencia sostenible, responsable del mantenimiento y metas orientativas del
+# primer ciclo de impacto (sin telemetría invasiva).
+
+ops_id = "ops_v1"
+timezone = "America/Santiago"
+cutoff_hour = 18
+
+# Umbrales de frescura (en días hábiles lunes–viernes desde el último corte)
+warning_age_business_days = 2
+max_forecast_age_business_days = 5
+max_secondary_artifact_age_business_days = 15
+
+# Gobernanza y mantenimiento
+repository_url = "https://github.com/surzua/radar_dolar"
+app_url = "https://radar-dolar.streamlit.app/"
+maintainer_name = "Sebastián Urzúa"
+maintainer_handle = "@surzua"
+scheduled_cadence = "Lunes a viernes post-corte (22:30 UTC · ~18:30–19:30 America/Santiago) vía GitHub Actions; LLM ablation bajo demanda."
+monthly_review_schedule = "Primer viernes hábil de cada mes (revisión de calibración prospectiva, fuentes, licencias e issues)."
+alert_channel = "GitHub Issues con etiqueta `ops-alert` (y webhook opcional vía secreto `OPS_ALERT_WEBHOOK_URL`)."
+
+# Rutas de artefactos operativos (compactos y versionados en Git)
+ops_artifacts_dir = "artifacts/ops"
+forecast_ledger_path = "artifacts/ops/forecast_ledger.jsonl"
+forecast_ledger_eval_path = "artifacts/ops/forecast_ledger_eval.parquet"
+run_history_path = "artifacts/ops/run_history.jsonl"
+data_corrections_path = "artifacts/ops/data_corrections.jsonl"
+community_impact_path = "artifacts/ops/community_impact.json"
+health_status_path = "artifacts/ops/health_status.json"
+
+[impact_cycle_targets]
+cycle_name = "Ciclo 1 (lanzamiento comunitario)"
+interviews_target = 5
+simulator_testers_target = 10
+technical_contributions_target = 3

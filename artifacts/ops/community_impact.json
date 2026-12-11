@@ -1,0 +1,34 @@
+{
+  "cycle_name": "Ciclo 1 (lanzamiento comunitario)",
+  "updated_at_date": "2026-12-10",
+  "telemetry_policy": "Sin analítica oculta ni captura de datos personales (PII). Toda retroalimentación o registro de uso se recopila únicamente con consentimiento explícito y se publica de forma agregada.",
+  "interviews_completed": 0,
+  "interviews_target": 5,
+  "simulator_testers_completed": 0,
+  "simulator_testers_target": 10,
+  "technical_contributions_completed": 0,
+  "technical_contributions_target": 3,
+  "published_learnings": [
+    {
+      "date_published": "2026-12-08",
+      "stage": "Etapa 3 — Pronósticos probabilísticos",
+      "finding_type": "negativo",
+      "summary": "LightGBM cuantílico no superó consistentemente al benchmark Nivel sin cambio (RW) en todos los horizontes; se reportó abiertamente y se conservó GARCH(1,1)-t / RW como referencia base.",
+      "reference_doc": "docs/metodologia_pronostico.md"
+    },
+    {
+      "date_published": "2026-12-10",
+      "stage": "Etapa 5 — Ablation LLM",
+      "finding_type": "metodologico",
+      "summary": "Los resultados retrospectivos con LLMs están expuestos a conocimiento posterior; se congeló un registro prospectivo SHA-256 para validar la hipótesis «¿aportan las noticias?» estrictamente fuera de muestra.",
+      "reference_doc": "docs/metodologia_llm.md"
+    },
+    {
+      "date_published": "2026-12-10",
+      "stage": "Etapa 6 — Laboratorio de escenarios",
+      "finding_type": "positivo",
+      "summary": "Los modelos condicionales con cobre refinado BML y Dólar Global G6 (paridades oficiales BCCh F072) reducen incertidumbre condicional dentro del soporte histórico 2D; se bloqueó la extrapolación fuera del soporte.",
+      "reference_doc": "docs/metodologia_escenarios.md"
+    }
+  ]
+}

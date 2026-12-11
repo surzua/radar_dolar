@@ -6,7 +6,20 @@ import streamlit as st
 
 from radar_dolar.config import DEFAULT_SETTINGS
 from radar_dolar.ingestion import BCCH_SOURCE_NAME, FetchOutcome
+from radar_dolar.ops import ForecastFreshnessDecision
 from radar_dolar.scenarios import format_clp
+
+
+def render_forecast_freshness_banner(decision: ForecastFreshnessDecision) -> None:
+    """Muestra el estado de frescura y la compuerta de degradación controlada."""
+    if decision.status == "healthy":
+        st.success(f"**Política de frescura: Vigente** — {decision.reason}")
+    elif decision.status == "warning":
+        st.warning(f"**Política de frescura: Aviso de antigüedad** — {decision.reason}")
+    else:
+        st.error(
+            f"**Política de frescura: Pronósticos operativos desactivados** — {decision.reason}"
+        )
 
 
 def render_source_status(outcome: FetchOutcome) -> None:

@@ -24,11 +24,13 @@ from components.charts import (  # noqa: E402
     build_tournament_backtest_chart,
 )
 from components.credentials import resolve_bcch_credentials  # noqa: E402
+from components.status import render_forecast_freshness_banner  # noqa: E402
 from radar_dolar.config import DEFAULT_SETTINGS  # noqa: E402
 from radar_dolar.evaluation import PRIMARY_BENCHMARK_ID, load_forecast_config  # noqa: E402
 from radar_dolar.features import feature_catalog_to_dataframe  # noqa: E402
 from radar_dolar.forecasts import StudentTDistribution  # noqa: E402
 from radar_dolar.ingestion import BCChCredentials  # noqa: E402
+from radar_dolar.ops import evaluate_forecast_freshness, load_ops_config  # noqa: E402
 from radar_dolar.pipelines import (  # noqa: E402
     ForecastLoadOutcome,
     get_forecasts_with_fallback,
@@ -167,6 +169,14 @@ def main() -> None:
     latest_ref_price = float(manifest.get("latest_reference_price_clp") or 0.0)
     embargo_meta = manifest.get("embargo_counts", {})
 
+    ops_cfg = load_ops_config()
+    freshness = evaluate_forecast_freshness(
+        latest_date_str,
+        config=ops_cfg,
+        load_mode=outcome.mode,
+    )
+    render_forecast_freshness_banner(freshness)
+
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Fecha de emisión (corte t)", latest_date_str)
     m2.metric(
@@ -217,7 +227,18 @@ def main() -> None:
     st.divider()
     st.subheader("2. Pronóstico probabilístico vigente por horizonte (1, 5 y 20 obs.)")
 
-    if not art.latest_forecasts_df.empty and latest_ref_price > 0:
+    if not freshness.operational_forecasts_enabled:
+        st.warning(
+            "**Bloque operativo desactivado por política de frescura:** "
+            f"la última fecha válida registrada es `{latest_date_str}` "
+            f"({freshness.age_business_days if freshness.age_business_days is not None else 'n/d'} "
+            f"días hábiles de antigüedad; límite permitido: {freshness.max_age_business_days} "
+            "días hábiles). Para no presentar pronósticos vencidos como actuales, las emisiones "
+            "operativas permanecen bloqueadas hasta completar una actualización válida. "
+            "Puedes consultar el desempeño histórico y calibración en las secciones inferiores "
+            "o revisar el estado del sistema en la página **Estado y Comunidad**."
+        )
+    elif not art.latest_forecasts_df.empty and latest_ref_price > 0:
         latest_models = sorted(art.latest_forecasts_df["model_name"].unique().tolist())
         default_idx = 0
         for idx, name in enumerate(latest_models):
@@ -281,7 +302,13 @@ def main() -> None:
         (art.latest_forecasts_df["model_id"] == "garch_t_volatility")
         & (art.latest_forecasts_df["dist_family"] == "student_t")
     ]
-    if not garch_latest.empty and latest_ref_price > 0:
+    if not freshness.operational_forecasts_enabled:
+        st.info(
+            "**Calculadora operativa desactivada:** requiere una emisión reciente dentro del "
+            f"umbral de {freshness.max_age_business_days} días hábiles. "
+            f"Última fecha válida: `{latest_date_str}`."
+        )
+    elif not garch_latest.empty and latest_ref_price > 0:
         horizons_dist = sorted(int(h) for h in garch_latest["horizon_obs"].unique().tolist())
         u1, u2 = st.columns(2)
         with u1:
@@ -382,26 +409,33 @@ def main() -> None:
     )
 
     if not art.shock_predictions_df.empty:
-        latest_shock_idx = int(art.shock_predictions_df["cutoff_index"].max())
-        latest_shocks = art.shock_predictions_df.loc[
-            art.shock_predictions_df["cutoff_index"] == latest_shock_idx
-        ].sort_values("model_id")
-        dev_thresholds = manifest.get("shock_decision_thresholds_dev", {})
-
-        cols_alert = st.columns(max(1, len(latest_shocks)))
-        for col, row in zip(cols_alert, latest_shocks.itertuples(index=False), strict=False):
-            th_val = float(dev_thresholds.get(str(row.model_id), 0.25))
-            active_alert = float(row.pred_shock_prob) >= th_val
-            col.metric(
-                str(row.model_name),
-                f"{row.pred_shock_prob * 100:.1f}%",
-                delta=(
-                    f"Sobre umbral dev ({th_val * 100:.1f}%)"
-                    if active_alert
-                    else f"Bajo umbral dev ({th_val * 100:.1f}%)"
-                ),
-                delta_color="inverse" if active_alert else "off",
+        if not freshness.operational_forecasts_enabled:
+            st.info(
+                "**Alertas operativas vigentes desactivadas por frescura:** "
+                f"último corte válido `{latest_date_str}`. Se mantiene visible la calibración "
+                "histórica fuera de muestra del clasificador de shocks."
             )
+        else:
+            latest_shock_idx = int(art.shock_predictions_df["cutoff_index"].max())
+            latest_shocks = art.shock_predictions_df.loc[
+                art.shock_predictions_df["cutoff_index"] == latest_shock_idx
+            ].sort_values("model_id")
+            dev_thresholds = manifest.get("shock_decision_thresholds_dev", {})
+
+            cols_alert = st.columns(max(1, len(latest_shocks)))
+            for col, row in zip(cols_alert, latest_shocks.itertuples(index=False), strict=False):
+                th_val = float(dev_thresholds.get(str(row.model_id), 0.25))
+                active_alert = float(row.pred_shock_prob) >= th_val
+                col.metric(
+                    str(row.model_name),
+                    f"{row.pred_shock_prob * 100:.1f}%",
+                    delta=(
+                        f"Sobre umbral dev ({th_val * 100:.1f}%)"
+                        if active_alert
+                        else f"Bajo umbral dev ({th_val * 100:.1f}%)"
+                    ),
+                    delta_color="inverse" if active_alert else "off",
+                )
 
         shock_splits = [
             s

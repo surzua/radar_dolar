@@ -1,0 +1,42 @@
+name: "Convocatoria abierta: ¿Mejoran las noticias la predicción?"
+description: Envía un experimento reproducible, nueva fuente abierta o análisis para la convocatoria de Etapa 7.
+title: "[Convocatoria]: "
+labels: ["community-challenge"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por participar en la convocatoria abierta **«¿Mejoran las noticias la predicción del USD/CLP frente a datos de mercado?»**.
+        Revisa las reglas completas en `docs/convocatoria_comunidad.md`. Los resultados negativos son igualmente bienvenidos.
+  - type: textarea
+    id: hypothesis
+    attributes:
+      label: Hipótesis y enfoque propuesto
+      description: Resume qué fuente textual, extracción, representación o modelo evaluaste.
+    validations:
+      required: true
+  - type: textarea
+    id: reproducibility
+    attributes:
+      label: Pasos reproducibles (código, notebook o PR)
+      description: Comparte el comando, notebook o enlace al PR que reproduce exactamente tus resultados.
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Resultados comparados contra Baseline y Financieras
+      description: Reporta MAE CLP, Pinball loss, cobertura 80% y diferencia en desarrollo (`<= 2024`) y holdout (`2025+`), aclarando cualquier riesgo de conocimiento posterior en LLMs.
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Verificación de reglas de la convocatoria
+      options:
+        - label: Respeté disponibilidad real al corte (`18:00 America/Santiago`) y embargo de `h` observaciones.
+          required: true
+        - label: No ajusté hiperparámetros ni umbrales sobre el periodo final (holdout).
+          required: true
+        - label: Las fuentes textuales utilizadas tienen licencia compatible (solo metadatos/enlaces o permiso explícito).
+          required: true

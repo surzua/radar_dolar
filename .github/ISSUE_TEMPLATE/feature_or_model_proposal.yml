@@ -1,0 +1,33 @@
+name: Propuesta de feature, variable o modelo
+description: Propón una mejora de producto, nueva serie verificable o modelo predictivo.
+title: "[Propuesta]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Problema o hipótesis
+      description: ¿Qué pregunta responde o qué mejora aporta al proyecto?
+    validations:
+      required: true
+  - type: textarea
+    id: data_details
+    attributes:
+      label: Fuentes de datos, licencia y disponibilidad (si aplica)
+      description: Especifica fuente oficial, frecuencia, zona horaria, hora real de publicación (`available_at`) y si la serie sufre revisiones posteriores.
+  - type: textarea
+    id: evaluation
+    attributes:
+      label: Cómo se evaluaría sin data leakage
+      description: Indica métricas (MAE, pinball loss, cobertura 80%, Brier/BSS) y comparación frente a benchmarks respetando el embargo.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Compromisos metodológicos
+      options:
+        - label: No requiere redistribuir datos restringidos ni secretos en Git.
+          required: true
+        - label: Acepto reportar resultados negativos o nulos si no supera al benchmark.
+          required: true

@@ -1,4 +1,4 @@
-"""Smoke tests deterministas de las páginas Streamlit (Etapas 0 a 6)."""
+"""Smoke tests deterministas de las páginas Streamlit (Etapas 0 a 7)."""
 
 from __future__ import annotations
 
@@ -54,6 +54,7 @@ PRONOSTICO_PATH = ROOT_DIR / "app" / "pages" / "3_Pronostico.py"
 EVENTOS_PATH = ROOT_DIR / "app" / "pages" / "4_Eventos.py"
 NOTICIAS_LLM_PATH = ROOT_DIR / "app" / "pages" / "5_Noticias_LLM.py"
 ESCENARIOS_PATH = ROOT_DIR / "app" / "pages" / "6_Escenarios.py"
+ESTADO_COMUNIDAD_PATH = ROOT_DIR / "app" / "pages" / "7_Estado_y_Comunidad.py"
 
 
 def test_home_app_renders_cleanly_in_manual_mode(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -274,6 +275,10 @@ def test_pronostico_page_renders_forecasts_thresholds_and_alerts(
     )
 
     monkeypatch.setattr(
+        "radar_dolar.ops.health.current_santiago_date",
+        lambda _tz="America/Santiago": dates[-1],
+    )
+    monkeypatch.setattr(
         "radar_dolar.pipelines.get_forecasts_with_fallback",
         lambda **_: ForecastLoadOutcome(
             artifacts=artifacts,
@@ -290,6 +295,90 @@ def test_pronostico_page_renders_forecasts_thresholds_and_alerts(
     assert "Pronóstico probabilístico y alertas USD/CLP" in at.title[0].value
     assert len(at.metric) >= 7
     assert len(at.dataframe) >= 4
+
+
+def test_pronostico_page_disables_operational_forecasts_when_stale(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rng = np.random.default_rng(19)
+    dates = pd.bdate_range("2024-01-02", periods=220).date
+    prices = 950.0 * np.exp(np.cumsum(rng.normal(0.0, 0.011, size=len(dates))))
+    df = pd.DataFrame(
+        {
+            "series_id": "F073.TCO.PRE.Z.D",
+            "observation_date": dates,
+            "value": prices,
+            "unit": "CLP/USD",
+            "source": "BCCh",
+            "version": "v_stale_e7",
+        }
+    )
+    cfg = ForecastConfig(
+        forecast_id="forecast_stale",
+        horizons_obs=(1, 5),
+        rolling_window_obs=60,
+        min_warmup_obs=60,
+        refit_step_obs=30,
+        development_end_date=dates[165],
+        shock_horizon_obs=5,
+        shock_threshold_return=0.018,
+        lgbm_config=LightGBMQuantileConfig(n_estimators=20, min_child_samples=15, random_state=42),
+        shock_config=ShockClassifierConfig(n_estimators=20, min_child_samples=15, random_state=42),
+    )
+    result = run_probabilistic_backtest(df, config=cfg, data_version="v_stale_e7")
+    manifest = {
+        "forecast_id": cfg.forecast_id,
+        "data_version": "v_stale_e7",
+        "generated_at_santiago": "2024-11-05T21:30:00-03:00",
+        "timezone": "America/Santiago",
+        "latest_cutoff_date": str(result.latest_forecasts_df["cutoff_date"].iloc[0]),
+        "latest_reference_price_clp": float(
+            result.latest_forecasts_df["reference_price_clp"].iloc[0]
+        ),
+        "config": cfg.to_dict(),
+        "embargo_counts": {str(k): v for k, v in result.embargo_counts.items()},
+        "crossing_summary": result.crossing_summary,
+        "shock_decision_thresholds_dev": result.shock_decision_thresholds,
+        "matured_predictions": int(result.predictions_df["is_matured"].sum()),
+    }
+    artifacts = ForecastArtifacts(
+        predictions_df=result.predictions_df,
+        metrics_overall_df=result.metrics_overall_df,
+        metrics_by_year_df=result.metrics_by_year_df,
+        latest_forecasts_df=result.latest_forecasts_df,
+        shock_predictions_df=result.shock_predictions_df,
+        shock_metrics_df=result.shock_metrics_df,
+        shock_calibration_df=result.shock_calibration_df,
+        distribution_calibration_df=result.distribution_calibration_df,
+        feature_importance_df=result.feature_importance_df,
+        benchmark_comparison_df=result.benchmark_comparison_df,
+        manifest=manifest,
+    )
+
+    # Fecha actual mucho posterior al último corte -> debe desactivar bloques operativos
+    monkeypatch.setattr(
+        "radar_dolar.ops.health.current_santiago_date",
+        lambda _tz="America/Santiago": date(2026, 12, 10),
+    )
+    monkeypatch.setattr(
+        "radar_dolar.pipelines.get_forecasts_with_fallback",
+        lambda **_: ForecastLoadOutcome(
+            artifacts=artifacts,
+            mode="precomputed",
+            message="Artefactos vencidos para prueba de degradación.",
+        ),
+    )
+
+    at = AppTest.from_file(str(PRONOSTICO_PATH), default_timeout=20)
+    at.run()
+
+    assert not at.exception
+    error_texts = "\n".join(err.value for err in at.error)
+    warning_texts = "\n".join(warn.value for warn in at.warning)
+    assert "Pronósticos operativos desactivados" in error_texts
+    assert "Bloque operativo desactivado por política de frescura" in warning_texts
+    # El backtest histórico y la calibración siguen visibles
+    assert len(at.dataframe) >= 2
 
 
 def test_eventos_page_renders_timeline_inspector_and_links(
@@ -557,3 +646,17 @@ def test_escenarios_page_renders_conditional_lab_and_blocks_out_of_support(
     assert not at_return.exception
     assert len(at_return.title) == 1
     assert at_return.slider[0].value == -2.5
+
+
+def test_estado_y_comunidad_page_renders_ops_ledger_and_community() -> None:
+    at = AppTest.from_file(str(ESTADO_COMUNIDAD_PATH), default_timeout=20)
+    at.run()
+
+    assert not at.exception
+    assert len(at.title) == 1
+    assert "Estado operativo" in at.title[0].value
+    assert len(at.tabs) == 4
+    assert len(at.metric) >= 11
+    assert len(at.dataframe) >= 4
+    info_texts = "\n".join(block.value for block in at.info)
+    assert "¿Mejoran las noticias la predicción" in info_texts

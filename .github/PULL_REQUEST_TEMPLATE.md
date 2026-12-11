@@ -1,6 +1,6 @@
 ## Resumen
 
-<!-- Describe qué cambia este PR y a qué etapa del roadmap corresponde. -->
+<!-- Describe qué cambia este PR, a qué etapa/issue corresponde y cómo verificarlo. -->
 
 ## Verificaciones
 
@@ -9,4 +9,5 @@
 - [ ] `uv run pytest` pasa con todos los tests en verde
 - [ ] No se incluyen secretos, credenciales ni archivos de datos restringidos/pesados
 - [ ] Si aplica: unidades, fechas, zona horaria (`America/Santiago`) y fuentes quedan explícitas
-- [ ] Si aplica a modelos/datos: se respetó disponibilidad real al corte (sin *data leakage*)
+- [ ] Si aplica a modelos/datos: se respetó disponibilidad real al corte (`available_at`) y embargo (sin *data leakage*)
+- [ ] Si aplica a correcciones de datos: se documentó en `artifacts/ops/data_corrections.jsonl` sin alterar ledgers congelados

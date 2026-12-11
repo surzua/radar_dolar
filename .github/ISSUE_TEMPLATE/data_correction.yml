@@ -1,0 +1,35 @@
+name: Corrección de datos o metadatos
+description: Reporta un dato erróneo, laguna, revisión oficial del BCCh o enlace roto en eventos.
+title: "[Corrección datos]: "
+labels: ["data-correction"]
+body:
+  - type: dropdown
+    id: source
+    attributes:
+      label: Fuente o dataset afectado
+      options:
+        - Serie oficial BCCh (F073.TCO.PRE.Z.D)
+        - Exógenas BCCh (Cobre BML / Dólar Global G6)
+        - Corpus curado de eventos (`data/events/curated_events.jsonl`)
+        - Artefactos precalculados / Ledgers prospectivos
+    validations:
+      required: true
+  - type: input
+    id: dates
+    attributes:
+      label: Fecha(s) u observación(es) afectada(s)
+      placeholder: "Ej. 2026-11-25 o event_id específico"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidencia y fuente oficial de respaldo
+      description: Incluye enlace oficial (BCCh, Fed, Hacienda, etc.) y diferencia detectada.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impacto sugerido
+      description: Recuerda que las correcciones se documentan públicamente en `artifacts/ops/data_corrections.jsonl` sin editar en silencio versiones pasadas.

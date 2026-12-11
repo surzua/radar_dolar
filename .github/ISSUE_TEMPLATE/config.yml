@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: App pública (Radar de shocks USD/CLP)
+    url: https://radar-dolar.streamlit.app/
+    about: Explora el simulador, pronósticos, eventos, escenarios y estado operativo.
+  - name: Convocatoria abierta y reglas de reproducibilidad
+    url: https://github.com/surzua/radar_dolar/blob/main/docs/convocatoria_comunidad.md
+    about: Lee las bases para participar en «¿Mejoran las noticias la predicción del USD/CLP?».

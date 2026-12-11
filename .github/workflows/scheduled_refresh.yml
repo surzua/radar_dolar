@@ -1,0 +1,156 @@
+name: Actualización programada (Etapa 7)
+
+on:
+  schedule:
+    # Lunes a viernes a las 22:30 UTC (~18:30–19:30 America/Santiago, post-corte BCCh 18:00)
+    - cron: "30 22 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      force_recompute:
+        description: "Forzar recálculo completo de artefactos"
+        required: false
+        default: false
+        type: boolean
+      include_ablation:
+        description: "Incluir actualización de Etapa 5 (Ablation LLM; consume cuota si hay API key)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: scheduled-ops-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Pipeline operativo, forecast ledger y validación
+    runs-on: ubuntu-latest
+    env:
+      BCCH_TOKEN: ${{ secrets.BCCH_TOKEN }}
+      BCCH_USER: ${{ secrets.BCCH_USER }}
+      BCCH_PASSWORD: ${{ secrets.BCCH_PASSWORD }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar libgomp1 (requerido por LightGBM)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgomp1
+
+      - name: Configurar uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Instalar dependencias congeladas
+        run: uv sync --frozen
+
+      - name: Ejecutar pipeline operativo unificado
+        id: run_ops
+        run: |
+          TRIGGER="github_actions_${{ github.event_name }}"
+          ARGS="--trigger ${TRIGGER} --fail-on-error"
+          if [ "${{ inputs.force_recompute }}" = "true" ]; then
+            ARGS="${ARGS} --force"
+          fi
+          if [ "${{ inputs.include_ablation }}" = "true" ]; then
+            ARGS="${ARGS} --include-ablation"
+          fi
+          uv run python scripts/run_ops_pipeline.py ${ARGS}
+
+      - name: Validar integridad de artefactos y pruebas operativas
+        run: |
+          uv run pytest tests/test_ops_ledger.py tests/test_ops_health_and_pipeline.py
+
+      - name: Publicar artefactos compactos actualizados si pasaron validación
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add artifacts/tournament_v1 artifacts/forecast_v1 artifacts/scenarios_v1 artifacts/ops artifacts/prospective_ledger
+          if [ "${{ inputs.include_ablation }}" = "true" ]; then
+            git add artifacts/ablation_v1
+          fi
+          if git diff --cached --quiet; then
+            echo "Sin cambios nuevos en artefactos para publicar."
+            exit 0
+          fi
+          DATE_UTC=$(date -u +%Y-%m-%d)
+          git commit -m "chore(ops): scheduled refresh ${DATE_UTC}"
+          git push
+
+      - name: Alerta interna vía GitHub Issue en caso de fallo
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const label = "ops-alert";
+            try {
+              await github.rest.issues.getLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: label,
+              });
+            } catch {
+              await github.rest.issues.createLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: label,
+                color: "d73a4a",
+                description: "Alerta automática del pipeline operativo (Etapa 7)",
+              });
+            }
+
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const dateStr = new Date().toISOString().slice(0, 10);
+            const body = [
+              "### Alerta del pipeline programado (`scheduled_refresh.yml`)",
+              "",
+              `- **Fecha UTC:** \`${dateStr}\``,
+              `- **Evento:** \`${context.eventName}\``,
+              `- **Ejecución:** ${runUrl}`,
+              "- **Política aplicada:** los artefactos previos válidos fueron preservados sin sobrescritura parcial.",
+              "- **Acción sugerida:** revisar logs de la corrida, confirmar disponibilidad de la API BCCh y verificar la compuerta de frescura en la página `Estado y Comunidad`.",
+            ].join("\n");
+
+            const openIssues = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: "open",
+              labels: label,
+            });
+
+            if (openIssues.data.length > 0) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: openIssues.data[0].number,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: `[Ops Alert] Fallo en actualización programada (${dateStr})`,
+                body,
+                labels: [label],
+              });
+            }
+
+      - name: Alerta opcional por webhook si está configurado OPS_ALERT_WEBHOOK_URL
+        if: failure()
+        env:
+          OPS_ALERT_WEBHOOK_URL: ${{ secrets.OPS_ALERT_WEBHOOK_URL }}
+        run: |
+          if [ -z "${OPS_ALERT_WEBHOOK_URL:-}" ]; then
+            echo "OPS_ALERT_WEBHOOK_URL no configurado; omitiendo notificación webhook."
+            exit 0
+          fi
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          curl -fsS -X POST -H "Content-Type: application/json" \
+            -d "{\"text\":\"[Radar Dólar Ops Alert] Falló scheduled_refresh.yml: ${RUN_URL}\"}" \
+            "${OPS_ALERT_WEBHOOK_URL}" || true
