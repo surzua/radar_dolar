@@ -57,6 +57,8 @@ artifacts/*
 !artifacts/forecast_v1/*
 !artifacts/ablation_v1/
 !artifacts/ablation_v1/*
+!artifacts/scenarios_v1/
+!artifacts/scenarios_v1/*
 !artifacts/prospective_ledger/
 !artifacts/prospective_ledger/*
 artifacts/**/.*.tmp
