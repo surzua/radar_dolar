@@ -543,3 +543,17 @@ def test_escenarios_page_renders_conditional_lab_and_blocks_out_of_support(
     assert not at.exception
     error_texts = "\n".join(err.value for err in at.error)
     assert "Extrapolación bloqueada" in error_texts or "Fuera de soporte" in error_texts
+
+    # Simular retorno multipágina: Streamlit limpia claves de widget pero conserva estado propio
+    at_return = AppTest.from_file(str(ESCENARIOS_PATH), default_timeout=25)
+    at_return.session_state["_scen_saved_values"] = {
+        "scen_horizon": 5,
+        "scen_copper_pct": -2.5,
+        "scen_global_usd_pct": 1.0,
+        "scen_model_id": "conditional_linear_qr",
+        "scen_amount_usd": 2000.0,
+    }
+    at_return.run()
+    assert not at_return.exception
+    assert len(at_return.title) == 1
+    assert at_return.slider[0].value == -2.5

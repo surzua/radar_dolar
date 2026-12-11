@@ -243,23 +243,44 @@ def main() -> None:
         f"`{man.get('sources', {}).get('copper')}` y paridades `F072` G6 (0% CLP)."
     )
 
-    # Inicializar estado de controles desde URL query_params una sola vez
-    if "scen_initialized" not in st.session_state:
-        default_h = 5 if 5 in available_horizons else available_horizons[0]
-        default_model = str(recommended_map.get(str(default_h), "conditional_linear_qr"))
-        qp = parse_scenario_query_params(
-            dict(st.query_params),
-            allowed_horizons=tuple(available_horizons),
-            allowed_models=tuple(MODEL_DISPLAY_NAMES.keys()),
-            default_horizon=default_h,
-            default_model=default_model,
-        )
-        st.session_state["scen_horizon"] = qp["horizon_obs"]
-        st.session_state["scen_copper_pct"] = qp["copper_pct"]
-        st.session_state["scen_global_usd_pct"] = qp["global_usd_pct"]
-        st.session_state["scen_model_id"] = qp["model_id"]
-        st.session_state["scen_amount_usd"] = qp["amount_usd"]
-        st.session_state["scen_initialized"] = True
+    # Garantizar inicialización de todas las claves de widgets en cada visita
+    # (en Streamlit multipágina, al cambiar de pestaña el runtime limpia las claves ligadas a
+    # widgets pero conserva claves arbitrarias de session_state).
+    default_h = 5 if 5 in available_horizons else available_horizons[0]
+    default_model = str(recommended_map.get(str(default_h), "conditional_linear_qr"))
+    saved_vals = dict(st.session_state.get("_scen_saved_values", {}))
+    qp = parse_scenario_query_params(
+        dict(st.query_params),
+        allowed_horizons=tuple(available_horizons),
+        allowed_models=tuple(MODEL_DISPLAY_NAMES.keys()),
+        default_horizon=int(saved_vals.get("scen_horizon", default_h))
+        if saved_vals.get("scen_horizon") in available_horizons
+        else default_h,
+        default_model=str(saved_vals.get("scen_model_id", default_model))
+        if saved_vals.get("scen_model_id") in MODEL_DISPLAY_NAMES
+        else default_model,
+    )
+    widget_defaults: dict[str, Any] = {
+        "scen_horizon": qp["horizon_obs"],
+        "scen_copper_pct": float(saved_vals.get("scen_copper_pct", qp["copper_pct"]))
+        if "cu" not in st.query_params
+        else qp["copper_pct"],
+        "scen_global_usd_pct": float(saved_vals.get("scen_global_usd_pct", qp["global_usd_pct"]))
+        if "usdg" not in st.query_params
+        else qp["global_usd_pct"],
+        "scen_model_id": qp["model_id"],
+        "scen_amount_usd": float(saved_vals.get("scen_amount_usd", qp["amount_usd"]))
+        if "usd" not in st.query_params
+        else qp["amount_usd"],
+    }
+    for key, default_val in widget_defaults.items():
+        if key not in st.session_state:
+            st.session_state[key] = default_val
+
+    if st.session_state["scen_horizon"] not in available_horizons:
+        st.session_state["scen_horizon"] = default_h
+    if st.session_state["scen_model_id"] not in MODEL_DISPLAY_NAMES:
+        st.session_state["scen_model_id"] = default_model
 
     # Aplicar ajustes pendientes solicitados por botones de preset o "Ajustar al borde"
     if "scen_pending_update" in st.session_state:
@@ -381,6 +402,15 @@ def main() -> None:
             f"`[{support_eval.evaluate(0.0, 0.0).global_usd_range_p01_p99_pct[0]:+.1f}%, "
             f"{support_eval.evaluate(0.0, 0.0).global_usd_range_p01_p99_pct[1]:+.1f}%]`"
         )
+
+    # Persistir selección fuera de claves de widget para sobrevivir cambios de pestaña multipágina
+    st.session_state["_scen_saved_values"] = {
+        "scen_horizon": selected_horizon,
+        "scen_copper_pct": copper_pct,
+        "scen_global_usd_pct": global_usd_pct,
+        "scen_model_id": selected_model_id,
+        "scen_amount_usd": amount_usd,
+    }
 
     # Evaluar soporte conjunto 2D y modelo condicional en tiempo real
     support = support_eval.evaluate(copper_pct, global_usd_pct)
