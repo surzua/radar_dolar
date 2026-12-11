@@ -222,11 +222,11 @@ def run_ops_pipeline(
                 processed_dir=processed_dir,
                 fetch_live_feeds=True,
             )
-            n_ev = len(ev_out.events_df) if ev_out.events_df is not None else 0
+            n_ev = len(ev_out.df) if ev_out.df is not None else 0
             steps.append(
                 StepOutcomeRecord(
                     step="ingest_events",
-                    status="ok" if ev_out.events_df is not None else "error",
+                    status="ok" if ev_out.df is not None else "error",
                     duration_seconds=time.perf_counter() - t0,
                     message=f"Modo={ev_out.mode} · {n_ev} eventos ({ev_out.message})",
                     error_detail=ev_out.error_detail,
@@ -267,7 +267,6 @@ def run_ops_pipeline(
                 artifacts_dir=root_dir / DEFAULT_ARTIFACTS_DIR,
                 timezone=cfg.timezone,
                 cutoff_hour=cfg.cutoff_hour,
-                force_recompute=force_recompute,
             )
             steps.append(
                 StepOutcomeRecord(

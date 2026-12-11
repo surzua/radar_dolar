@@ -206,3 +206,79 @@ def test_run_ops_pipeline_offline_freezes_ledger_and_builds_health(tmp_path: Pat
     )
     assert stale_health.operational_forecasts_enabled is False
     assert stale_health.overall_status == "stale"
+
+
+def test_run_ops_pipeline_events_and_tournament_wiring(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from radar_dolar.pipelines import (
+        EventsLoadOutcome,
+        ForecastLoadOutcome,
+        ScenariosLoadOutcome,
+        TournamentLoadOutcome,
+    )
+
+    monkeypatch.setattr(
+        "radar_dolar.ops.pipeline.run_events_ingestion_pipeline",
+        lambda *, processed_dir, fetch_live_feeds: EventsLoadOutcome(
+            df=pd.DataFrame({"event_id": ["e1", "e2"]}),
+            metadata={},
+            mode="curated_only_fallback",
+            message="Corpus de prueba.",
+        ),
+    )
+
+    def _fake_tournament(
+        *,
+        credentials: object,
+        config: object,
+        raw_dir: Path,
+        processed_dir: Path,
+        artifacts_dir: Path,
+        timezone: str,
+        cutoff_hour: int,
+    ) -> TournamentLoadOutcome:
+        return TournamentLoadOutcome(
+            predictions_df=pd.DataFrame({"cutoff_date": [date(2026, 12, 10)]}),
+            metrics_overall_df=pd.DataFrame(),
+            metrics_by_year_df=pd.DataFrame(),
+            manifest={},
+            mode="cached_fallback",
+            message="Torneo de prueba.",
+        )
+
+    monkeypatch.setattr(
+        "radar_dolar.ops.pipeline.get_tournament_with_fallback",
+        _fake_tournament,
+    )
+    monkeypatch.setattr(
+        "radar_dolar.ops.pipeline.get_forecasts_with_fallback",
+        lambda **_: ForecastLoadOutcome(
+            artifacts=None,
+            mode="unavailable",
+            message="Sin pronósticos.",
+        ),
+    )
+    monkeypatch.setattr(
+        "radar_dolar.ops.pipeline.get_scenarios_with_fallback",
+        lambda **_: ScenariosLoadOutcome(
+            artifacts=None,
+            mode="unavailable",
+            message="Sin escenarios.",
+        ),
+    )
+
+    result = run_ops_pipeline(
+        credentials=BCChCredentials(),
+        config=OpsConfig(),
+        root_dir=tmp_path,
+        trigger="pytest_wiring",
+        skip_ingestion=False,
+        skip_models=False,
+        reference_date=date(2026, 12, 10),
+    )
+    step_map = {s.step: s for s in result.run_record.steps}
+    assert step_map["ingest_events"].status == "ok"
+    assert "2 eventos" in step_map["ingest_events"].message
+    assert step_map["run_tournament"].status == "ok"
