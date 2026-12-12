@@ -16,8 +16,8 @@ No se promete una frecuencia ni un SLA que no pueda sostenerse en infraestructur
 
 | Proceso | Cadencia declarada | Mecanismo | Consumo de cuota externa |
 |---|---|---|---|
-| Refresco diario liviano (`--mode daily-light`): ingesta BCCh única + eventos RSS + extracción LLM incremental de noticias nuevas + pronóstico vigente + *forecast ledger* | Lunes a jueves post-corte (`22:30 UTC`, ~18:30–19:30 `America/Santiago`) | `.github/workflows/scheduled_refresh.yml` | API BCCh gratuita + RSS públicos + 0–2 requests/día Gemini (cuota gratuita; caché incremental y pausa de 4 s) |
-| Refresco semanal completo (`--mode full`): backtests históricos de torneo, pronósticos y laboratorio de escenarios | Viernes post-corte (`22:30 UTC`) o `workflow_dispatch` (`full_backtest=true`) | `.github/workflows/scheduled_refresh.yml` | API BCCh gratuita (evita inflar el historial Git con Parquets binarios diarios) |
+| Refresco diario liviano (`--mode daily-light`): ingesta BCCh única + eventos RSS + extracción LLM incremental de noticias nuevas + pronóstico vigente + *forecast ledger* | Lunes a jueves `19:00 America/Santiago` (con respaldo nocturno `02:17 UTC`) | `cron-job.org` → `workflow_dispatch` en `.github/workflows/scheduled_refresh.yml` | API BCCh gratuita + RSS públicos + 0–2 requests/día Gemini (cuota gratuita; caché incremental y pausa de 4 s) |
+| Refresco semanal completo (`--mode full`): backtests históricos de torneo, pronósticos y laboratorio de escenarios | Viernes `19:00 America/Santiago` o manual (`full_backtest=true`) | `cron-job.org` → `workflow_dispatch` en `.github/workflows/scheduled_refresh.yml` | API BCCh gratuita (evita inflar el historial Git con Parquets binarios diarios) |
 | Experimento Ablation LLM completo (Etapa 5) | Bajo demanda / revisión mensual (`--include-ablation`) | Ejecución manual local o `workflow_dispatch` | Reutiliza fichas ya extraídas en caché; solo consulta API para eventos nuevos |
 | Revisión integral de calibración y licencias | Mensual (primer viernes hábil del mes) | Revisión del mantenedor con checklist | N/A |
 

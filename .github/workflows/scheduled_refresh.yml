@@ -2,8 +2,8 @@ name: Actualización programada (Etapa 7)
 
 on:
   schedule:
-    # Lunes a viernes a las 22:30 UTC (~18:30–19:30 America/Santiago, post-corte BCCh 18:00)
-    - cron: "30 22 * * 1-5"
+    # Respaldo nocturno (mar–sáb 02:17 UTC = lun–vie ~23:17/22:17 Santiago) por si falla el cron externo
+    - cron: "17 2 * * 2-6"
   workflow_dispatch:
     inputs:
       full_backtest:
@@ -45,27 +45,58 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Verificar si el respaldo schedule puede omitirse
+        id: check_skip
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          TODAY_STGO=$(TZ="America/Santiago" date +%Y-%m-%d)
+          SHOULD_SKIP=$(TODAY_STGO="${TODAY_STGO}" python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          today = os.environ["TODAY_STGO"]
+          p = Path("artifacts/ops/health_status.json")
+          if not p.exists():
+              print("false")
+          else:
+              d = json.loads(p.read_text(encoding="utf-8"))
+              checked_day = str(d.get("checked_at_santiago", ""))[:10]
+              ok = d.get("overall_status") in ("healthy", "warning") and checked_day == today
+              print("true" if ok else "false")
+          PY
+          )
+          echo "skip=${SHOULD_SKIP}" >> "$GITHUB_OUTPUT"
+          echo "Respaldo schedule (${TODAY_STGO}): skip=${SHOULD_SKIP}"
+
       - name: Instalar libgomp1 (requerido por LightGBM)
+        if: steps.check_skip.outputs.skip != 'true'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgomp1
 
       - name: Configurar uv
+        if: steps.check_skip.outputs.skip != 'true'
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
 
       - name: Instalar dependencias congeladas
+        if: steps.check_skip.outputs.skip != 'true'
         run: uv sync --frozen
 
       - name: Ejecutar pipeline operativo unificado
         id: run_ops
+        if: steps.check_skip.outputs.skip != 'true'
         run: |
           TRIGGER="github_actions_${{ github.event_name }}"
-          DOW_UTC=$(date -u +%u)
+          DOW_STGO=$(TZ="America/Santiago" date +%u)
           MODE="daily-light"
-          if [ "${DOW_UTC}" = "5" ] || [ "${{ inputs.full_backtest }}" = "true" ] || [ "${{ inputs.force_recompute }}" = "true" ]; then
+          if [ "${DOW_STGO}" -ge 5 ] || [ "${{ inputs.full_backtest }}" = "true" ] || [ "${{ inputs.force_recompute }}" = "true" ]; then
             MODE="full"
           fi
-          echo "Modo de refresco seleccionado: ${MODE} (día UTC=${DOW_UTC})"
+          echo "Modo de refresco seleccionado: ${MODE} (día Santiago=${DOW_STGO})"
           ARGS="--trigger ${TRIGGER} --mode ${MODE} --fail-on-error"
           if [ "${{ inputs.force_recompute }}" = "true" ]; then
             ARGS="${ARGS} --force"
@@ -76,10 +107,12 @@ jobs:
           uv run python scripts/run_ops_pipeline.py ${ARGS}
 
       - name: Validar integridad de artefactos y pruebas operativas
+        if: steps.check_skip.outputs.skip != 'true'
         run: |
           uv run pytest tests/test_ops_ledger.py tests/test_ops_health_and_pipeline.py
 
       - name: Publicar artefactos compactos actualizados si pasaron validación
+        if: steps.check_skip.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

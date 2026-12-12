@@ -18,7 +18,7 @@ repository_url = "https://github.com/surzua/radar_dolar"
 app_url = "https://radar-dolar.streamlit.app/"
 maintainer_name = "Sebastián Urzúa"
 maintainer_handle = "@surzua"
-scheduled_cadence = "Lunes a jueves post-corte (22:30 UTC): modo daily-light (corte vigente, ledgers SHA-256 y extracción LLM incremental de eventos nuevos); viernes (22:30 UTC): backtest completo semanal vía GitHub Actions."
+scheduled_cadence = "Lunes a jueves 19:00 America/Santiago (cron-job.org -> workflow_dispatch): modo daily-light; viernes 19:00 America/Santiago: backtest completo semanal (respaldo schedule en GitHub Actions a las 02:17 UTC)."
 monthly_review_schedule = "Primer viernes hábil de cada mes (revisión de calibración prospectiva, fuentes, licencias e issues)."
 alert_channel = "GitHub Issues con etiqueta `ops-alert`, Telegram (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`) y webhook opcional (`OPS_ALERT_WEBHOOK_URL`)."
 
