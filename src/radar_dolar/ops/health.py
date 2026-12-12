@@ -336,8 +336,8 @@ def collect_system_health(
         manifest_path=root_dir / "artifacts" / "scenarios_v1" / "manifest.json",
         date_keys=("latest_cutoff_date",),
         ref_date=ref_date,
-        warning_bus_days=cfg.warning_age_business_days,
-        max_bus_days=cfg.max_forecast_age_business_days,
+        warning_bus_days=cfg.max_forecast_age_business_days,
+        max_bus_days=cfg.max_secondary_artifact_age_business_days,
     )
     tournament_comp = _inspect_manifest_component(
         component_id="tournament_v1",
@@ -346,7 +346,7 @@ def collect_system_health(
         manifest_path=root_dir / "artifacts" / "tournament_v1" / "manifest.json",
         date_keys=("latest_cutoff_date", "generated_at_santiago"),
         ref_date=ref_date,
-        warning_bus_days=cfg.warning_age_business_days,
+        warning_bus_days=cfg.max_forecast_age_business_days,
         max_bus_days=cfg.max_secondary_artifact_age_business_days,
     )
     ablation_comp = _inspect_manifest_component(

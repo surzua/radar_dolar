@@ -16,8 +16,9 @@ No se promete una frecuencia ni un SLA que no pueda sostenerse en infraestructur
 
 | Proceso | Cadencia declarada | Mecanismo | Consumo de cuota externa |
 |---|---|---|---|
-| Ingesta BCCh + eventos RSS + torneo + pronósticos + escenarios + *forecast ledger* | Lunes a viernes post-corte (`22:30 UTC`, ~18:30–19:30 `America/Santiago`) | `.github/workflows/scheduled_refresh.yml` (o ejecución manual `workflow_dispatch`) | API estadística BCCh (gratuita con cuenta) + RSS públicos |
-| Experimento Ablation LLM (Etapa 5) | Bajo demanda / revisión mensual (`--include-ablation`) | Ejecución manual local o `workflow_dispatch` | Protegido: nunca corre en el cron diario para evitar gasto imprevisto de cuota LLM |
+| Refresco diario liviano (`--mode daily-light`): ingesta BCCh única + eventos RSS + extracción LLM incremental de noticias nuevas + pronóstico vigente + *forecast ledger* | Lunes a jueves post-corte (`22:30 UTC`, ~18:30–19:30 `America/Santiago`) | `.github/workflows/scheduled_refresh.yml` | API BCCh gratuita + RSS públicos + 0–2 requests/día Gemini (cuota gratuita; caché incremental y pausa de 4 s) |
+| Refresco semanal completo (`--mode full`): backtests históricos de torneo, pronósticos y laboratorio de escenarios | Viernes post-corte (`22:30 UTC`) o `workflow_dispatch` (`full_backtest=true`) | `.github/workflows/scheduled_refresh.yml` | API BCCh gratuita (evita inflar el historial Git con Parquets binarios diarios) |
+| Experimento Ablation LLM completo (Etapa 5) | Bajo demanda / revisión mensual (`--include-ablation`) | Ejecución manual local o `workflow_dispatch` | Reutiliza fichas ya extraídas en caché; solo consulta API para eventos nuevos |
 | Revisión integral de calibración y licencias | Mensual (primer viernes hábil del mes) | Revisión del mantenedor con checklist | N/A |
 
 ## 3. Política de frescura y degradación controlada

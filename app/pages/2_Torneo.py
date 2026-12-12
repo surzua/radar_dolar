@@ -99,6 +99,8 @@ def main() -> None:
 
     if outcome.mode == "live":
         st.success(f"**Torneo actualizado (BCCh en vivo)** — {outcome.message}")
+    elif outcome.mode == "precomputed":
+        st.success(f"**Torneo vigente (artefactos precalculados)** — {outcome.message}")
     elif outcome.mode == "cached_fallback":
         detail = f" Detalle técnico: `{outcome.error_detail}`." if outcome.error_detail else ""
         st.warning(f"**Torneo desde respaldo local (desactualizado)** — {outcome.message}{detail}")

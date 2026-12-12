@@ -6,13 +6,18 @@ on:
     - cron: "30 22 * * 1-5"
   workflow_dispatch:
     inputs:
+      full_backtest:
+        description: "Ejecutar backtest histórico completo (por defecto: solo viernes; L–J usa daily-light)"
+        required: false
+        default: false
+        type: boolean
       force_recompute:
         description: "Forzar recálculo completo de artefactos"
         required: false
         default: false
         type: boolean
       include_ablation:
-        description: "Incluir actualización de Etapa 5 (Ablation LLM; consume cuota si hay API key)"
+        description: "Incluir actualización de Etapa 5 (Ablation LLM; consume cuota solo para eventos nuevos)"
         required: false
         default: false
         type: boolean
@@ -34,6 +39,7 @@ jobs:
       BCCH_USER: ${{ secrets.BCCH_USER }}
       BCCH_PASSWORD: ${{ secrets.BCCH_PASSWORD }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
     steps:
       - name: Checkout
@@ -54,7 +60,13 @@ jobs:
         id: run_ops
         run: |
           TRIGGER="github_actions_${{ github.event_name }}"
-          ARGS="--trigger ${TRIGGER} --fail-on-error"
+          DOW_UTC=$(date -u +%u)
+          MODE="daily-light"
+          if [ "${DOW_UTC}" = "5" ] || [ "${{ inputs.full_backtest }}" = "true" ] || [ "${{ inputs.force_recompute }}" = "true" ]; then
+            MODE="full"
+          fi
+          echo "Modo de refresco seleccionado: ${MODE} (día UTC=${DOW_UTC})"
+          ARGS="--trigger ${TRIGGER} --mode ${MODE} --fail-on-error"
           if [ "${{ inputs.force_recompute }}" = "true" ]; then
             ARGS="${ARGS} --force"
           fi

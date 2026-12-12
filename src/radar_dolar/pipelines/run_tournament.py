@@ -24,6 +24,7 @@ from radar_dolar.pipelines.ingest_bcch import (
     DEFAULT_HISTORY_START_DATE,
     DEFAULT_PROCESSED_DIR,
     DEFAULT_RAW_DIR,
+    HistoryLoadOutcome,
     get_usd_clp_history_with_fallback,
 )
 
@@ -42,7 +43,7 @@ class TournamentLoadOutcome:
     metrics_overall_df: pd.DataFrame | None
     metrics_by_year_df: pd.DataFrame | None
     manifest: dict[str, Any]
-    mode: Literal["live", "cached_fallback", "unavailable"]
+    mode: Literal["live", "precomputed", "cached_fallback", "unavailable"]
     message: str
     error_detail: str | None = None
 
@@ -61,10 +62,16 @@ def save_tournament_artifacts(
     matured_count = (
         int(result.predictions_df["is_matured"].sum()) if not result.predictions_df.empty else 0
     )
+    latest_cutoff_date = (
+        str(pd.to_datetime(result.predictions_df["cutoff_date"]).dt.date.max().isoformat())
+        if not result.predictions_df.empty
+        else None
+    )
     manifest: dict[str, Any] = {
         "schema_version": 1,
         "tournament_id": result.config.tournament_id,
         "data_version": result.data_version,
+        "latest_cutoff_date": latest_cutoff_date,
         "generated_at_utc": now_utc.isoformat(),
         "generated_at_santiago": now_local.isoformat(),
         "timezone": timezone,
@@ -129,10 +136,14 @@ def get_tournament_with_fallback(
     artifacts_dir: Path = DEFAULT_ARTIFACTS_DIR,
     timezone: str = DEFAULT_TIMEZONE,
     cutoff_hour: int = DEFAULT_CUTOFF_HOUR,
+    force_recompute: bool = False,
+    history_outcome: HistoryLoadOutcome | None = None,
 ) -> TournamentLoadOutcome:
     """Ejecuta el torneo desde la serie histórica disponible o cae a artefactos guardados."""
     cfg = config or load_tournament_config()
-    history_outcome = get_usd_clp_history_with_fallback(
+    cached = load_tournament_artifacts(artifacts_dir=artifacts_dir)
+
+    resolved_history = history_outcome or get_usd_clp_history_with_fallback(
         credentials=credentials,
         series_id=cfg.series_id,
         start_date=DEFAULT_HISTORY_START_DATE,
@@ -142,18 +153,57 @@ def get_tournament_with_fallback(
         cutoff_hour=cutoff_hour,
     )
 
-    if history_outcome.df is not None and not history_outcome.df.empty:
-        data_version = str(history_outcome.metadata.get("version", "local_series"))
+    if resolved_history.df is not None and not resolved_history.df.empty:
+        data_version = str(resolved_history.metadata.get("version", "local_series"))
+        history_max_date = str(
+            pd.to_datetime(resolved_history.df["observation_date"]).dt.date.max().isoformat()
+        )
+
+        if not force_recompute and cached is not None:
+            cached_preds, cached_overall, cached_by_year, cached_manifest = cached
+            cached_cutoff = cached_manifest.get("latest_cutoff_date")
+            if cached_cutoff is None and not cached_preds.empty:
+                cached_cutoff = str(
+                    pd.to_datetime(cached_preds["cutoff_date"]).dt.date.max().isoformat()
+                )
+            if cached_cutoff == history_max_date and cached_manifest.get("config") == cfg.to_dict():
+                reuse_mode: Literal["precomputed", "cached_fallback"] = (
+                    "precomputed" if resolved_history.mode == "live" else "cached_fallback"
+                )
+                reuse_msg = (
+                    "Artefactos precalculados del torneo vigentes servidos sin recalcular."
+                    if reuse_mode == "precomputed"
+                    else (
+                        "Artefactos precalculados alineados con la última serie local "
+                        f"(desactualizada): {resolved_history.message}"
+                    )
+                )
+                return TournamentLoadOutcome(
+                    predictions_df=cached_preds,
+                    metrics_overall_df=cached_overall,
+                    metrics_by_year_df=cached_by_year,
+                    manifest=cached_manifest,
+                    mode=reuse_mode,
+                    message=reuse_msg,
+                    error_detail=resolved_history.error_detail,
+                )
+
         result = run_benchmark_backtest(
-            history_outcome.df,
+            resolved_history.df,
             config=cfg,
             data_version=data_version,
         )
         now_utc = datetime.now(UTC)
+        latest_cutoff_date = (
+            str(pd.to_datetime(result.predictions_df["cutoff_date"]).dt.date.max().isoformat())
+            if not result.predictions_df.empty
+            else None
+        )
         manifest: dict[str, Any] = {
             "schema_version": 1,
             "tournament_id": cfg.tournament_id,
             "data_version": data_version,
+            "latest_cutoff_date": latest_cutoff_date,
             "generated_at_utc": now_utc.isoformat(),
             "generated_at_santiago": now_utc.astimezone(ZoneInfo(timezone)).isoformat(),
             "timezone": timezone,
@@ -171,14 +221,14 @@ def get_tournament_with_fallback(
             )
 
         mode: Literal["live", "cached_fallback"] = (
-            "live" if history_outcome.mode == "live" else "cached_fallback"
+            "live" if resolved_history.mode == "live" else "cached_fallback"
         )
         msg = (
             "Torneo reproducido con la serie actualizada del BCCh."
             if mode == "live"
             else (
                 "Torneo reproducido con la última serie procesada local (desactualizada): "
-                f"{history_outcome.message}"
+                f"{resolved_history.message}"
             )
         )
         return TournamentLoadOutcome(
@@ -188,10 +238,9 @@ def get_tournament_with_fallback(
             manifest=manifest,
             mode=mode,
             message=msg,
-            error_detail=history_outcome.error_detail,
+            error_detail=resolved_history.error_detail,
         )
 
-    cached = load_tournament_artifacts(artifacts_dir=artifacts_dir)
     if cached is not None:
         return TournamentLoadOutcome(
             predictions_df=cached[0],
@@ -203,7 +252,7 @@ def get_tournament_with_fallback(
                 "No se pudo actualizar la serie del BCCh. Se muestran los últimos artefactos "
                 "guardados del torneo (desactualizados)."
             ),
-            error_detail=history_outcome.error_detail,
+            error_detail=resolved_history.error_detail,
         )
 
     return TournamentLoadOutcome(
@@ -215,5 +264,5 @@ def get_tournament_with_fallback(
         message=(
             "No hay datos históricos ni artefactos previos disponibles para ejecutar el torneo."
         ),
-        error_detail=history_outcome.error_detail,
+        error_detail=resolved_history.error_detail,
     )

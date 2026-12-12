@@ -33,6 +33,7 @@ from radar_dolar.news import (
     evaluate_prospective_ledger,
     extractions_to_dataframe,
     freeze_prospective_extractions,
+    load_cached_extractions_from_parquet,
     load_events_config,
     load_human_audit_annotations,
     load_manual_extractions,
@@ -44,9 +45,10 @@ from radar_dolar.pipelines.ingest_bcch import (
     DEFAULT_HISTORY_START_DATE,
     DEFAULT_PROCESSED_DIR,
     DEFAULT_RAW_DIR,
+    HistoryLoadOutcome,
     get_usd_clp_history_with_fallback,
 )
-from radar_dolar.pipelines.ingest_events import get_events_with_fallback
+from radar_dolar.pipelines.ingest_events import EventsLoadOutcome, get_events_with_fallback
 
 DEFAULT_ABLATION_ARTIFACTS_DIR = Path("artifacts/ablation_v1")
 
@@ -269,6 +271,8 @@ def get_ablation_with_fallback(
     freeze_prospective: bool = True,
     force_recompute: bool = False,
     allow_live_retrain: bool = True,
+    history_outcome: HistoryLoadOutcome | None = None,
+    events_outcome: EventsLoadOutcome | None = None,
 ) -> AblationLoadOutcome:
     """Sirve artefactos precalculados vigentes o ejecuta el experimento Ablation de Etapa 5."""
     cfg = config or load_ablation_config()
@@ -288,7 +292,7 @@ def get_ablation_with_fallback(
             ),
         )
 
-    history_outcome = get_usd_clp_history_with_fallback(
+    resolved_history = history_outcome or get_usd_clp_history_with_fallback(
         credentials=credentials,
         series_id=cfg.series_id,
         start_date=DEFAULT_HISTORY_START_DATE,
@@ -298,8 +302,8 @@ def get_ablation_with_fallback(
         cutoff_hour=cutoff_hour,
     )
 
-    if history_outcome.df is not None and not history_outcome.df.empty:
-        latest_date = pd.to_datetime(history_outcome.df["observation_date"]).dt.date.max()
+    if resolved_history.df is not None and not resolved_history.df.empty:
+        latest_date = pd.to_datetime(resolved_history.df["observation_date"]).dt.date.max()
         latest_date_str = latest_date.isoformat()
 
         if (
@@ -309,30 +313,30 @@ def get_ablation_with_fallback(
             and cached.manifest.get("config") == cfg.to_dict()
         ):
             mode: Literal["precomputed", "cached_fallback"] = (
-                "precomputed" if history_outcome.mode == "live" else "cached_fallback"
+                "precomputed" if resolved_history.mode == "live" else "cached_fallback"
             )
             msg = (
                 "Resultados precalculados de Etapa 5 servidos sin reentrenar en cada visita."
                 if mode == "precomputed"
                 else (
                     "Artefactos precalculados alineados con la última serie local "
-                    f"(desactualizada): {history_outcome.message}"
+                    f"(desactualizada): {resolved_history.message}"
                 )
             )
             return AblationLoadOutcome(
                 artifacts=cached,
                 mode=mode,
                 message=msg,
-                error_detail=history_outcome.error_detail,
+                error_detail=resolved_history.error_detail,
             )
 
         events_cfg = load_events_config()
-        events_outcome = get_events_with_fallback(
+        resolved_events = events_outcome or get_events_with_fallback(
             config=events_cfg,
             processed_dir=processed_dir,
             fetch_live_feeds=fetch_live_feeds,
         )
-        if events_outcome.df is None or events_outcome.df.empty:
+        if resolved_events.df is None or resolved_events.df.empty:
             if cached is not None:
                 return AblationLoadOutcome(
                     artifacts=cached,
@@ -348,22 +352,29 @@ def get_ablation_with_fallback(
         prompt_text, prompt_sha = load_prompt_template(cfg.prompt_path)
         active_extractor = extractor or resolve_extractor(backend, llm_settings=llm_settings)
         manual_overrides = load_manual_extractions(cfg.manual_extractions_path)
+        cached_extractions = load_cached_extractions_from_parquet(
+            artifacts_dir / ABLATION_ARTIFACT_FILES["extractions"],
+            model_version=active_extractor.model_version,
+            prompt_version=cfg.prompt_version,
+            prompt_sha256=prompt_sha,
+        )
 
         batch_res = run_extraction_batch(
-            events_outcome.df,
+            resolved_events.df,
             extractor=active_extractor,
             prompt_text=prompt_text,
             prompt_version=cfg.prompt_version,
             prompt_sha256=prompt_sha,
             allowed_third_party_sources=cfg.allowed_third_party_sources,
             manual_overrides=manual_overrides,
+            cached_extractions=cached_extractions,
             max_batch_size=cfg.max_llm_batch_size,
             max_cost_usd=cfg.max_llm_cost_usd,
         )
         extractions_df = extractions_to_dataframe(batch_res.records)
 
         # Unir fecha de disponibilidad exacta del evento para features textuales y ledger
-        avail_lookup = events_outcome.df[
+        avail_lookup = resolved_events.df[
             ["event_id", "available_cutoff_date", "title", "source", "category"]
         ].drop_duplicates(subset=["event_id"], keep="last")
         if not extractions_df.empty:
@@ -374,7 +385,7 @@ def get_ablation_with_fallback(
 
         avail_dates_map = {
             str(r.event_id): r.available_cutoff_date
-            for r in events_outcome.df[["event_id", "available_cutoff_date"]].itertuples(
+            for r in resolved_events.df[["event_id", "available_cutoff_date"]].itertuples(
                 index=False
             )
         }
@@ -390,13 +401,13 @@ def get_ablation_with_fallback(
         ledger_entries = load_prospective_ledger(cfg.prospective_ledger_path)
         prospective_eval_df = evaluate_prospective_ledger(
             ledger_entries,
-            history_outcome.df,
+            resolved_history.df,
             horizon_obs=cfg.shock_horizon_obs,
         )
 
-        data_version = str(history_outcome.metadata.get("version", "local_series"))
+        data_version = str(resolved_history.metadata.get("version", "local_series"))
         ablation_res = run_ablation_experiment(
-            history_outcome.df,
+            resolved_history.df,
             extractions_df,
             config=cfg,
             data_version=data_version,
@@ -434,17 +445,18 @@ def get_ablation_with_fallback(
             )
 
         run_mode: Literal["live", "cached_fallback"] = (
-            "live" if history_outcome.mode == "live" else "cached_fallback"
+            "live" if resolved_history.mode == "live" else "cached_fallback"
         )
         msg = (
             f"Experimento Ablation ejecutado con extractor `{batch_res.model_version}` "
-            f"({batch_res.succeeded} fichas válidas, tasa {batch_res.extraction_rate_pct:.1f}%)."
+            f"({batch_res.succeeded} fichas válidas, {batch_res.reused_cached} desde caché, "
+            f"tasa {batch_res.extraction_rate_pct:.1f}%)."
         )
         return AblationLoadOutcome(
             artifacts=artifacts,
             mode=run_mode,
             message=msg,
-            error_detail=history_outcome.error_detail,
+            error_detail=resolved_history.error_detail,
         )
 
     if cached is not None:
@@ -455,12 +467,12 @@ def get_ablation_with_fallback(
                 "No se pudo actualizar la serie del BCCh. Se muestran los últimos artefactos "
                 "guardados de Etapa 5 (desactualizados)."
             ),
-            error_detail=history_outcome.error_detail,
+            error_detail=resolved_history.error_detail,
         )
 
     return AblationLoadOutcome(
         artifacts=None,
         mode="unavailable",
         message="No hay serie histórica ni artefactos previos disponibles para Etapa 5.",
-        error_detail=history_outcome.error_detail,
+        error_detail=resolved_history.error_detail,
     )

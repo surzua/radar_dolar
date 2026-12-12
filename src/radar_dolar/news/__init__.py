@@ -45,6 +45,7 @@ from radar_dolar.news.extractors import (
     LocalRuleBaselineExtractor,
     OpenAICompatibleLLMExtractor,
     extractions_to_dataframe,
+    load_cached_extractions_from_parquet,
     load_manual_extractions,
     run_extraction_batch,
 )
@@ -60,6 +61,7 @@ from radar_dolar.news.prospective_ledger import (
     FrozenLedgerEntry,
     evaluate_prospective_ledger,
     freeze_prospective_extractions,
+    load_frozen_event_ids,
     load_prospective_ledger,
 )
 from radar_dolar.news.schema import (
@@ -125,8 +127,10 @@ __all__ = [
     "extractions_to_dataframe",
     "fetch_feed_events",
     "freeze_prospective_extractions",
+    "load_cached_extractions_from_parquet",
     "load_curated_events",
     "load_events_config",
+    "load_frozen_event_ids",
     "load_human_audit_annotations",
     "load_manual_extractions",
     "load_prompt_template",

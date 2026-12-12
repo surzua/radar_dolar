@@ -73,6 +73,27 @@ def load_prospective_ledger(
     return entries
 
 
+def load_frozen_event_ids(
+    ledger_path: Path = DEFAULT_PROSPECTIVE_LEDGER_PATH,
+    *,
+    model_version: str | None = None,
+    prompt_version: str | None = None,
+    prompt_sha256: str | None = None,
+) -> set[str]:
+    """Retorna el conjunto de ``event_id`` ya congelados para el modelo y prompt dados."""
+    entries = load_prospective_ledger(ledger_path)
+    matched: set[str] = set()
+    for entry in entries:
+        if model_version is not None and entry.model_version != model_version:
+            continue
+        if prompt_version is not None and entry.prompt_version != prompt_version:
+            continue
+        if prompt_sha256 is not None and entry.prompt_sha256 != prompt_sha256:
+            continue
+        matched.add(entry.event_id)
+    return matched
+
+
 def freeze_prospective_extractions(
     records: Sequence[EventExtractionRecord],
     *,

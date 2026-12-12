@@ -17,6 +17,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Instalar libgomp1 (requerido por LightGBM)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgomp1
+
       - name: Configurar uv
         uses: astral-sh/setup-uv@v5
         with:

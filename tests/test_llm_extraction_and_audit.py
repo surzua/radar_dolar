@@ -24,6 +24,7 @@ from radar_dolar.news import (
     extractions_to_dataframe,
     freeze_prospective_extractions,
     load_curated_events,
+    load_frozen_event_ids,
     load_human_audit_annotations,
     load_prompt_template,
     load_prospective_ledger,
@@ -248,3 +249,98 @@ def test_llm_settings_resolution_order_and_secret_masking() -> None:
         {"LLM_BACKEND": "local_rule", "GEMINI_API_KEY": "super-secret-key"}
     )
     assert s_forced.backend == "local_rule"
+
+
+def test_incremental_extraction_cache_and_skip_ids_avoid_duplicate_api_calls(
+    tmp_path: Path,
+) -> None:
+    events_df = _sample_events_df()
+    fed_events = events_df.loc[events_df["source_id"] == "fed_fomc_curated"].head(3).copy()
+    assert len(fed_events) == 3
+    prompt_text, prompt_sha = load_prompt_template(Path("configs/prompts/extraction_v1.md"))
+
+    mock_resp = MagicMock()
+    mock_resp.raise_for_status.return_value = None
+    mock_resp.json.return_value = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "text": json.dumps(
+                                {
+                                    "topic": "politica_monetaria_fed",
+                                    "entities": ["FOMC"],
+                                    "direction_hypothesis": "ambiguous",
+                                    "horizon": "short_5d",
+                                    "evidence_span": "Maintain target range.",
+                                    "confidence": 0.6,
+                                }
+                            )
+                        }
+                    ]
+                }
+            }
+        ],
+        "usageMetadata": {"promptTokenCount": 100, "candidatesTokenCount": 30},
+    }
+    mock_session = MagicMock(spec=requests.Session)
+    mock_session.post.return_value = mock_resp
+
+    gemini = GeminiAPIExtractor(api_key="test-key", session=mock_session)
+
+    # Primera corrida: extrae los 2 primeros eventos y los congela en ledger
+    batch1 = run_extraction_batch(
+        fed_events.head(2),
+        extractor=gemini,
+        prompt_text=prompt_text,
+        prompt_version="extraction_v1",
+        prompt_sha256=prompt_sha,
+        allowed_third_party_sources=("fed_fomc_curated",),
+    )
+    assert mock_session.post.call_count == 2
+    assert batch1.succeeded == 2
+
+    ledger_path = tmp_path / "frozen_extractions.jsonl"
+    freeze_prospective_extractions(
+        batch1.records,
+        cutoff_date=date(2026, 12, 10),
+        ledger_path=ledger_path,
+    )
+    frozen_ids = load_frozen_event_ids(
+        ledger_path,
+        model_version=gemini.model_version,
+        prompt_version="extraction_v1",
+        prompt_sha256=prompt_sha,
+    )
+    assert len(frozen_ids) == 2
+
+    # Segunda corrida con skip_event_ids: solo debe llamar a la API para el 3.er evento nuevo
+    mock_session.post.reset_mock()
+    batch2 = run_extraction_batch(
+        fed_events,
+        extractor=gemini,
+        prompt_text=prompt_text,
+        prompt_version="extraction_v1",
+        prompt_sha256=prompt_sha,
+        allowed_third_party_sources=("fed_fomc_curated",),
+        skip_event_ids=frozen_ids,
+    )
+    assert mock_session.post.call_count == 1
+    assert batch2.succeeded == 1
+
+    # Tercera corrida con cached_extractions: reutiliza los 2 previos y llama solo 1 vez
+    mock_session.post.reset_mock()
+    cached_map = {rec.event_id: rec for rec in batch1.records}
+    batch3 = run_extraction_batch(
+        fed_events,
+        extractor=gemini,
+        prompt_text=prompt_text,
+        prompt_version="extraction_v1",
+        prompt_sha256=prompt_sha,
+        allowed_third_party_sources=("fed_fomc_curated",),
+        cached_extractions=cached_map,
+    )
+    assert mock_session.post.call_count == 1
+    assert batch3.succeeded == 3
+    assert batch3.reused_cached == 2

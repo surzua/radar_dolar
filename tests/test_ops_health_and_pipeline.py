@@ -282,3 +282,126 @@ def test_run_ops_pipeline_events_and_tournament_wiring(
     assert step_map["ingest_events"].status == "ok"
     assert "2 eventos" in step_map["ingest_events"].message
     assert step_map["run_tournament"].status == "ok"
+
+
+def test_run_ops_pipeline_daily_light_and_incremental_llm(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from radar_dolar.news import events_to_dataframe, load_curated_events
+    from radar_dolar.pipelines import EventsLoadOutcome, ForecastLoadOutcome
+    from radar_dolar.validation import ValidationReport
+
+    # Preparar configs mínimas (prompt + ablation_v1.toml) dentro de tmp_path
+    (tmp_path / "configs" / "prompts").mkdir(parents=True)
+    (tmp_path / "configs" / "prompts" / "extraction_v1.md").write_text(
+        Path("configs/prompts/extraction_v1.md").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    (tmp_path / "configs" / "ablation_v1.toml").write_text(
+        Path("configs/ablation_v1.toml").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    (tmp_path / "configs" / "forecast_v1.toml").write_text(
+        Path("configs/forecast_v1.toml").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+
+    curated, _ = load_curated_events(Path("data/events/curated_events.jsonl"))
+    sample_events_df = events_to_dataframe(curated[:3])
+    bcch_df = pd.DataFrame(
+        {
+            "series_id": ["F073.TCO.PRE.Z.D"],
+            "observation_date": [date(2026, 12, 11)],
+            "value": [1025.0],
+            "unit": ["CLP/USD"],
+            "source": ["BCCh"],
+            "version": ["v_test_bcch"],
+        }
+    )
+
+    bcch_calls = 0
+
+    def _fake_bcch(**_kwargs: object):
+        nonlocal bcch_calls
+        bcch_calls += 1
+        return (
+            bcch_df,
+            {"version": "v_test_bcch", "max_date": "2026-12-11"},
+            ValidationReport(
+                series_id="F073.TCO.PRE.Z.D",
+                total_input_rows=1,
+                valid_rows=1,
+                quarantined_rows=0,
+                duplicate_dates_removed=0,
+                invalid_value_rows=0,
+                non_ok_status_rows=0,
+                missing_weekdays_count=0,
+                missing_weekdays_sample=(),
+                anomalous_jump_dates=(),
+                min_date="2026-12-11",
+                max_date="2026-12-11",
+                passed=True,
+            ),
+        )
+
+    monkeypatch.setattr("radar_dolar.ops.pipeline.run_bcch_history_pipeline", _fake_bcch)
+    monkeypatch.setattr(
+        "radar_dolar.ops.pipeline.run_events_ingestion_pipeline",
+        lambda *, processed_dir, fetch_live_feeds: EventsLoadOutcome(
+            df=sample_events_df,
+            metadata={},
+            mode="live_feeds_plus_curated",
+            message="ok",
+        ),
+    )
+
+    light_received_history: list[bool] = []
+
+    def _fake_light_forecasts(**kwargs: object) -> ForecastLoadOutcome:
+        light_received_history.append(kwargs.get("history_outcome") is not None)
+        return ForecastLoadOutcome(
+            artifacts=None,
+            mode="precomputed",
+            message="Refresco liviano de prueba.",
+        )
+
+    monkeypatch.setattr(
+        "radar_dolar.ops.pipeline.refresh_latest_forecasts_lightweight",
+        _fake_light_forecasts,
+    )
+
+    # 1. Primera corrida daily_light con local_rule explícito congela los 3 eventos
+    res1 = run_ops_pipeline(
+        credentials=BCChCredentials(token="fake-token"),
+        config=OpsConfig(),
+        root_dir=tmp_path,
+        trigger="pytest_daily_light",
+        mode="daily_light",
+        llm_backend="local_rule",
+        llm_request_delay_seconds=0.0,
+        reference_date=date(2026, 12, 11),
+    )
+    step_map1 = {s.step: s for s in res1.run_record.steps}
+    assert step_map1["ingest_bcch"].status == "ok"
+    assert bcch_calls == 1
+    assert light_received_history == [True]
+    assert step_map1["run_tournament"].status == "skipped"
+    assert step_map1["run_scenarios"].status == "skipped"
+    assert step_map1["freeze_news_extractions"].status == "ok"
+    assert "+3 congeladas" in step_map1["freeze_news_extractions"].message
+
+    # 2. Segunda corrida: 0 eventos nuevos -> 0 llamadas al extractor
+    res2 = run_ops_pipeline(
+        credentials=BCChCredentials(token="fake-token"),
+        config=OpsConfig(),
+        root_dir=tmp_path,
+        trigger="pytest_daily_light_2",
+        mode="daily_light",
+        llm_backend="local_rule",
+        llm_request_delay_seconds=0.0,
+        reference_date=date(2026, 12, 11),
+    )
+    step_map2 = {s.step: s for s in res2.run_record.steps}
+    assert step_map2["freeze_news_extractions"].status == "ok"
+    assert "0 eventos nuevos" in step_map2["freeze_news_extractions"].message

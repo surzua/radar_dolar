@@ -31,6 +31,7 @@ from radar_dolar.pipelines.run_forecasts import (
     ForecastLoadOutcome,
     get_forecasts_with_fallback,
     load_forecast_artifacts,
+    refresh_latest_forecasts_lightweight,
     save_forecast_artifacts,
 )
 from radar_dolar.pipelines.run_scenarios import (
@@ -78,6 +79,7 @@ __all__ = [
     "load_processed_history",
     "load_scenario_artifacts",
     "load_tournament_artifacts",
+    "refresh_latest_forecasts_lightweight",
     "resolve_extractor",
     "run_bcch_history_pipeline",
     "run_events_ingestion_pipeline",

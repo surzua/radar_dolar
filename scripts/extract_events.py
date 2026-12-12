@@ -10,10 +10,12 @@ from dotenv import load_dotenv
 
 from radar_dolar.evaluation import DEFAULT_ABLATION_CONFIG_PATH, load_ablation_config
 from radar_dolar.news import (
+    LLMSettings,
     compute_extraction_audit_metrics,
     extractions_to_dataframe,
     freeze_prospective_extractions,
     load_events_config,
+    load_frozen_event_ids,
     load_human_audit_annotations,
     load_manual_extractions,
     load_prompt_template,
@@ -53,6 +55,23 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Congela las nuevas extracciones en el ledger prospectivo append-only.",
     )
+    parser.add_argument(
+        "--incremental",
+        action="store_true",
+        help="Omite event_id ya congelados en el ledger para ese modelo y prompt (ahorra cuota).",
+    )
+    parser.add_argument(
+        "--max-new-events",
+        type=int,
+        default=None,
+        help="Tope máximo de llamadas nuevas a API externa en esta ejecución.",
+    )
+    parser.add_argument(
+        "--request-delay",
+        type=float,
+        default=None,
+        help="Pausa en segundos entre llamadas a Gemini (útil para cuota gratuita, ej. 4.0).",
+    )
     return parser.parse_args()
 
 
@@ -69,8 +88,23 @@ def main() -> None:
         raise SystemExit(f"Error: {events_outcome.message}")
 
     prompt_text, prompt_sha = load_prompt_template(cfg.prompt_path)
-    extractor = resolve_extractor(args.backend)
+    llm_settings = LLMSettings.from_mapping()
+    if args.backend == "auto" and args.request_delay is not None:
+        extractor = llm_settings.build_extractor(request_delay_seconds=args.request_delay)
+    else:
+        extractor = resolve_extractor(args.backend, llm_settings=llm_settings)
+        if args.request_delay is not None and hasattr(extractor, "request_delay_seconds"):
+            extractor.request_delay_seconds = max(0.0, float(args.request_delay))
     manual_overrides = load_manual_extractions(cfg.manual_extractions_path)
+
+    skip_ids: set[str] = set()
+    if args.incremental:
+        skip_ids = load_frozen_event_ids(
+            cfg.prospective_ledger_path,
+            model_version=extractor.model_version,
+            prompt_version=cfg.prompt_version,
+            prompt_sha256=prompt_sha,
+        )
 
     batch = run_extraction_batch(
         events_outcome.df,
@@ -80,7 +114,10 @@ def main() -> None:
         prompt_sha256=prompt_sha,
         allowed_third_party_sources=cfg.allowed_third_party_sources,
         manual_overrides=manual_overrides,
-        max_batch_size=cfg.max_llm_batch_size,
+        skip_event_ids=skip_ids,
+        max_batch_size=(
+            args.max_new_events if args.max_new_events is not None else cfg.max_llm_batch_size
+        ),
         max_cost_usd=cfg.max_llm_cost_usd,
     )
 

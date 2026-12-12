@@ -32,6 +32,15 @@ def parse_args() -> argparse.Namespace:
         help="Origen de la corrida (ej. manual, github_actions_cron, workflow_dispatch).",
     )
     parser.add_argument(
+        "--mode",
+        choices=["full", "daily-light"],
+        default="full",
+        help=(
+            "Modo de refresco: 'daily-light' actualiza solo corte vigente y ledgers sin "
+            "reescribir Parquets históricos pesados; 'full' ejecuta backtests completos."
+        ),
+    )
+    parser.add_argument(
         "--skip-ingestion",
         action="store_true",
         help="Omite consultas externas a BCCh y feeds RSS (modo offline/auditoría).",
@@ -42,9 +51,26 @@ def parse_args() -> argparse.Namespace:
         help="Omite recálculo de modelos y solo congela/evalúa el ledger y la salud.",
     )
     parser.add_argument(
+        "--skip-news-extraction",
+        action="store_true",
+        help="Omite la extracción incremental diaria de noticias nuevas hacia el ledger LLM.",
+    )
+    parser.add_argument(
+        "--max-daily-llm-events",
+        type=int,
+        default=10,
+        help="Tope máximo de eventos nuevos enviados al LLM por corrida diaria (defecto: 10).",
+    )
+    parser.add_argument(
+        "--llm-request-delay",
+        type=float,
+        default=4.0,
+        help="Pausa en segundos entre llamadas LLM en cron (defecto: 4.0s para cuota gratuita).",
+    )
+    parser.add_argument(
         "--include-ablation",
         action="store_true",
-        help="Incluye actualización de Etapa 5 (ablation LLM; desactivado por defecto en cron).",
+        help="Incluye actualización completa de Etapa 5 (ablation LLM; desactivado por defecto).",
     )
     parser.add_argument(
         "--force",
@@ -65,15 +91,20 @@ def main() -> None:
     cfg = load_ops_config(args.config)
     creds = BCChCredentials.from_mapping()
 
+    resolved_mode = "daily_light" if args.mode == "daily-light" else "full"
     result = run_ops_pipeline(
         credentials=creds,
         config=cfg,
         root_dir=Path("."),
         trigger=args.trigger,
+        mode=resolved_mode,
         skip_ingestion=args.skip_ingestion,
         skip_models=args.skip_models,
+        skip_news_extraction=args.skip_news_extraction,
         include_ablation=args.include_ablation,
         force_recompute=args.force,
+        max_daily_llm_events=args.max_daily_llm_events,
+        llm_request_delay_seconds=args.llm_request_delay,
     )
 
     rec = result.run_record

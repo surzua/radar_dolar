@@ -55,6 +55,7 @@ class ExtractionBatchResult:
     total_output_tokens: int
     total_cost_usd: float
     avg_latency_ms: float
+    reused_cached: int = 0
 
     @property
     def extraction_rate_pct(self) -> float:
@@ -117,6 +118,7 @@ class LLMSettings:
     backend: Literal["local_rule", "gemini", "openai_compatible"] = "local_rule"
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_request_delay_seconds: float = 0.35
     llm_api_key: str | None = None
     llm_base_url: str = "http://localhost:11434/v1"
     llm_model: str = "qwen2.5:7b"
@@ -159,6 +161,13 @@ class LLMSettings:
             data.get("GOOGLE_API_KEY")
         )
         gemini_model = _clean_opt_str(data.get("GEMINI_MODEL")) or "gemini-3.5-flash-lite"
+        raw_delay = _clean_opt_str(data.get("GEMINI_REQUEST_DELAY_SECONDS"))
+        gemini_delay = 0.35
+        if raw_delay is not None:
+            try:
+                gemini_delay = max(0.0, float(raw_delay))
+            except ValueError:
+                gemini_delay = 0.35
         llm_key = _clean_opt_str(data.get("LLM_API_KEY")) or _clean_opt_str(
             data.get("OPENAI_API_KEY")
         )
@@ -184,21 +193,31 @@ class LLMSettings:
             backend=resolved_backend,
             gemini_api_key=gemini_key,
             gemini_model=gemini_model,
+            gemini_request_delay_seconds=gemini_delay,
             llm_api_key=llm_key,
             llm_base_url=llm_base_url,
             llm_model=llm_model,
         )
 
-    def build_extractor(self) -> BaseEventExtractor:
+    def build_extractor(
+        self,
+        *,
+        request_delay_seconds: float | None = None,
+    ) -> BaseEventExtractor:
         """Instancia el extractor correspondiente a esta configuración."""
         if self.backend == "gemini":
             if not self.gemini_api_key:
                 msg = "LLM_BACKEND='gemini' requiere GEMINI_API_KEY."
                 raise ValueError(msg)
+            delay = (
+                self.gemini_request_delay_seconds
+                if request_delay_seconds is None
+                else max(0.0, float(request_delay_seconds))
+            )
             return GeminiAPIExtractor(
                 api_key=self.gemini_api_key,
                 model_version=self.gemini_model,
-                request_delay_seconds=0.35,
+                request_delay_seconds=delay,
             )
         if self.backend == "openai_compatible":
             return OpenAICompatibleLLMExtractor(
@@ -631,6 +650,77 @@ def load_manual_extractions(path: Path) -> dict[str, EventExtractionRecord]:
     return by_id
 
 
+def load_cached_extractions_from_parquet(
+    parquet_path: Path,
+    *,
+    model_version: str,
+    prompt_version: str,
+    prompt_sha256: str | None = None,
+) -> dict[str, EventExtractionRecord]:
+    """Carga fichas previamente extraídas desde Parquet para evitar llamadas repetidas al LLM."""
+    if not parquet_path.exists():
+        return {}
+    try:
+        df = pd.read_parquet(parquet_path)
+    except (OSError, ValueError):
+        return {}
+    if df.empty or "event_id" not in df.columns:
+        return {}
+
+    by_id: dict[str, EventExtractionRecord] = {}
+    for row in df.to_dict(orient="records"):
+        if str(row.get("model_version", "")) != model_version:
+            continue
+        if str(row.get("prompt_version", "")) != prompt_version:
+            continue
+        if prompt_sha256 is not None and str(row.get("prompt_sha256", "")) != prompt_sha256:
+            continue
+
+        raw_entities = row.get("entities", "")
+        if isinstance(raw_entities, str):
+            entities = tuple(e.strip() for e in raw_entities.split("|") if e.strip())
+        elif isinstance(raw_entities, (list, tuple)):
+            entities = tuple(str(e).strip() for e in raw_entities if str(e).strip())
+        else:
+            entities = ()
+
+        avail_raw = row.get("available_at")
+        if isinstance(avail_raw, datetime):
+            avail_dt = avail_raw
+        else:
+            try:
+                avail_dt = datetime.fromisoformat(str(avail_raw).replace("Z", "+00:00"))
+            except ValueError:
+                continue
+
+        try:
+            rec = EventExtractionRecord(
+                event_id=str(row["event_id"]),
+                source_url=str(row["source_url"]),
+                published_at=str(row["published_at"]),
+                available_at=avail_dt,
+                topic=row["topic"],
+                entities=entities,
+                direction_hypothesis=row["direction_hypothesis"],
+                horizon=row["horizon"],
+                evidence_span=str(row.get("evidence_span") or ""),
+                confidence=float(row["confidence"]),
+                model_version=str(row["model_version"]),
+                prompt_version=str(row["prompt_version"]),
+                review_status=row.get("review_status", "unreviewed"),
+                extractor_backend=str(row.get("extractor_backend", "local_rule_baseline")),
+                prompt_sha256=str(row.get("prompt_sha256", "")),
+                input_tokens=int(row.get("input_tokens", 0) or 0),
+                output_tokens=int(row.get("output_tokens", 0) or 0),
+                estimated_cost_usd=float(row.get("estimated_cost_usd", 0.0) or 0.0),
+                latency_ms=float(row.get("latency_ms", 0.0) or 0.0),
+            )
+            by_id[rec.event_id] = rec
+        except (ValidationError, KeyError, TypeError, ValueError):
+            continue
+    return by_id
+
+
 def run_extraction_batch(
     events_df: pd.DataFrame,
     *,
@@ -640,30 +730,34 @@ def run_extraction_batch(
     prompt_sha256: str,
     allowed_third_party_sources: Iterable[str] = (),
     manual_overrides: dict[str, EventExtractionRecord] | None = None,
+    cached_extractions: Mapping[str, EventExtractionRecord] | None = None,
+    skip_event_ids: Iterable[str] = (),
     max_batch_size: int | None = None,
     max_cost_usd: float | None = None,
 ) -> ExtractionBatchResult:
-    """Ejecuta extracción por lotes con compuerta de licencias, tope de coste y deduplicación."""
+    """Ejecuta extracción por lotes con caché incremental, licencias y tope de coste."""
     allowed_set = set(allowed_third_party_sources)
     overrides = manual_overrides or {}
+    cached_map = cached_extractions or {}
+    skip_set = {str(eid) for eid in skip_event_ids}
 
     records: list[EventExtractionRecord] = []
     errors: list[ExtractionErrorRecord] = []
     seen_ids: set[str] = set()
     skipped_license = 0
+    reused_cached = 0
     total_in = 0
     total_out = 0
     total_cost = 0.0
     latencies: list[float] = []
     attempted = 0
+    third_party_calls = 0
 
     rows = events_df.to_dict(orient="records")
-    if max_batch_size is not None and extractor.sends_to_third_party:
-        rows = rows[:max_batch_size]
 
     for row in rows:
         event_id = str(row["event_id"])
-        if event_id in seen_ids:
+        if event_id in seen_ids or event_id in skip_set:
             continue
         seen_ids.add(event_id)
 
@@ -671,6 +765,14 @@ def run_extraction_batch(
         if event_id in overrides:
             rec = overrides[event_id]
             records.append(rec)
+            attempted += 1
+            continue
+
+        # Reutilizar extracción previa del mismo modelo y prompt sin gastar cuota API
+        if event_id in cached_map:
+            rec = cached_map[event_id]
+            records.append(rec)
+            reused_cached += 1
             attempted += 1
             continue
 
@@ -692,6 +794,13 @@ def run_extraction_batch(
             )
             continue
 
+        if (
+            max_batch_size is not None
+            and extractor.sends_to_third_party
+            and third_party_calls >= max_batch_size
+        ):
+            continue
+
         if max_cost_usd is not None and total_cost >= max_cost_usd:
             errors.append(
                 ExtractionErrorRecord(
@@ -707,6 +816,8 @@ def run_extraction_batch(
             continue
 
         attempted += 1
+        if extractor.sends_to_third_party:
+            third_party_calls += 1
         try:
             rec = extractor.extract_single(
                 row,
@@ -772,6 +883,7 @@ def run_extraction_batch(
         total_output_tokens=total_out,
         total_cost_usd=round(total_cost, 6),
         avg_latency_ms=round(avg_lat, 2),
+        reused_cached=reused_cached,
     )
 
 

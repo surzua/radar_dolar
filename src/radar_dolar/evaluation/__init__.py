@@ -40,6 +40,7 @@ from radar_dolar.evaluation.probabilistic_backtest import (
     PRIMARY_BENCHMARK_ID,
     ForecastConfig,
     ProbabilisticBacktestResult,
+    compute_latest_cutoff_forecasts,
     load_forecast_config,
     run_probabilistic_backtest,
 )
@@ -64,6 +65,7 @@ __all__ = [
     "compute_calibration_curve_frame",
     "compute_distribution_calibration_frame",
     "compute_ece",
+    "compute_latest_cutoff_forecasts",
     "compute_metrics_frame",
     "compute_metrics_row",
     "load_ablation_config",

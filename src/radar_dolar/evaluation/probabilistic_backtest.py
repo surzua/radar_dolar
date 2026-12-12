@@ -817,3 +817,320 @@ def run_probabilistic_backtest(
         embargo_counts=embargo_counts,
         shock_decision_thresholds=shock_decision_thresholds,
     )
+
+
+def compute_latest_cutoff_forecasts(
+    series_df: pd.DataFrame,
+    *,
+    config: ForecastConfig | None = None,
+    data_version: str | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Calcula únicamente los pronósticos y alertas de shock para el último corte vigente.
+
+    Reproduce exactamente el corte ``n_total - 1`` de ``run_probabilistic_backtest`` sin
+    re-ejecutar el walk-forward histórico completo (ideal para refresco diario liviano).
+    """
+    cfg = config or ForecastConfig()
+    if series_df.empty or not {"observation_date", "value"}.issubset(series_df.columns):
+        return pd.DataFrame(), pd.DataFrame()
+
+    work = series_df.copy()
+    work["observation_date"] = pd.to_datetime(work["observation_date"]).dt.date
+    work["value"] = pd.to_numeric(work["value"], errors="coerce")
+    work = work.dropna(subset=["observation_date", "value"])
+    work = work.loc[work["value"] > 0.0]
+    work = (
+        work.drop_duplicates(subset=["observation_date"], keep="last")
+        .sort_values("observation_date", ascending=True)
+        .reset_index(drop=True)
+    )
+    if work.empty:
+        return pd.DataFrame(), pd.DataFrame()
+
+    resolved_data_version = (
+        data_version
+        if data_version is not None
+        else (
+            str(work["version"].iloc[-1])
+            if "version" in work.columns and not work["version"].isna().all()
+            else "unknown"
+        )
+    )
+
+    features_df = build_causal_feature_matrix(work)
+    dates = features_df["observation_date"].to_numpy()
+    prices = features_df["value"].to_numpy(dtype=float)
+    daily_returns = np.concatenate([[np.nan], np.diff(np.log(prices))])
+    x_matrix = features_df[list(ACTIVE_FEATURE_COLUMNS)].to_numpy(dtype=float)
+    valid_feature_mask = np.all(np.isfinite(x_matrix), axis=1)
+    n_total = len(prices)
+    cutoff_idx = n_total - 1
+    ref_price = float(prices[cutoff_idx])
+    cutoff_date = dates[cutoff_idx]
+
+    dev_indices = np.where(dates <= cfg.development_end_date)[0]
+    dev_end_idx = int(dev_indices[-1]) if dev_indices.size > 0 else -1
+
+    rw_bench = NaiveZeroReturnBenchmark(rolling_window_obs=cfg.rolling_window_obs)
+    med_bench = RollingMedianEmpiricalBenchmark(rolling_window_obs=cfg.rolling_window_obs)
+
+    min_h = min(cfg.horizons_obs)
+    base_first_cutoff = max(cfg.min_warmup_obs, MIN_FEATURE_HISTORY_OBS + 40) + min_h - 1
+    garch_model: GarchVolatilityModel | None = None
+    sigma2_1 = float("nan")
+    if cutoff_idx >= base_first_cutoff:
+        garch_model = GarchVolatilityModel(max_fit_window_obs=1260)
+        garch_model.fit(daily_returns[: cutoff_idx + 1])
+        sigma2_1 = garch_model.next_step_variance(daily_returns[: cutoff_idx + 1])
+
+    records: list[dict[str, Any]] = []
+    garch_shock_prob = float("nan")
+
+    for horizon in cfg.horizons_obs:
+        if horizon <= 0:
+            msg = f"Horizonte debe ser positivo, recibido: {horizon}"
+            raise ValueError(msg)
+        first_cutoff = max(cfg.min_warmup_obs, MIN_FEATURE_HISTORY_OBS + 40) + horizon - 1
+        if n_total <= horizon or cutoff_idx < first_cutoff:
+            continue
+
+        horizon_returns = np.log(prices[horizon:] / prices[:-horizon])
+        matured_cut_excl = cutoff_idx - horizon + 1
+        past_matured = horizon_returns[:matured_cut_excl]
+        h_split = _assign_split(
+            cutoff_idx=cutoff_idx,
+            target_idx=cutoff_idx + horizon,
+            dev_end_idx=dev_end_idx,
+        )
+
+        # 1 y 2. Benchmarks de referencia
+        for bench in (rw_bench, med_bench):
+            bfc = bench.predict(
+                reference_price_clp=ref_price,
+                past_matured_returns=past_matured,
+            )
+            records.append(
+                {
+                    "forecast_id": cfg.forecast_id,
+                    "series_id": cfg.series_id,
+                    "data_version": resolved_data_version,
+                    "model_id": bfc.model_id,
+                    "model_name": bench.display_name,
+                    "model_version": bfc.model_version,
+                    "horizon_obs": horizon,
+                    "cutoff_index": cutoff_idx,
+                    "cutoff_date": cutoff_date,
+                    "target_date": None,
+                    "cutoff_year": cutoff_date.year,
+                    "split": h_split,
+                    "is_matured": False,
+                    "n_train_obs": int(past_matured.size),
+                    "reference_price_clp": ref_price,
+                    "pred_return_q10": bfc.pred_return_q10,
+                    "pred_return_q50": bfc.pred_return_q50,
+                    "pred_return_q90": bfc.pred_return_q90,
+                    "pred_price_q10": bfc.pred_price_q10,
+                    "pred_price_q50": bfc.pred_price_q50,
+                    "pred_price_q90": bfc.pred_price_q90,
+                    "crossing_detected": False,
+                    "dist_family": None,
+                    "dist_df": float("nan"),
+                    "dist_loc": float("nan"),
+                    "dist_scale": float("nan"),
+                    "actual_price_clp": float("nan"),
+                    "actual_return": float("nan"),
+                }
+            )
+
+        # 3. GARCH(1,1)-t
+        if garch_model is not None and math.isfinite(sigma2_1):
+            gfc = garch_model.predict_from_variance(
+                reference_price_clp=ref_price,
+                sigma2_1=sigma2_1,
+                horizon_obs=horizon,
+            )
+            if horizon == cfg.shock_horizon_obs:
+                dist = garch_model.predict_distribution_from_variance(
+                    sigma2_1=sigma2_1,
+                    horizon_obs=horizon,
+                )
+                garch_shock_prob = dist.prob_abs_return_exceed(cfg.shock_threshold_return)
+            records.append(
+                {
+                    "forecast_id": cfg.forecast_id,
+                    "series_id": cfg.series_id,
+                    "data_version": resolved_data_version,
+                    "model_id": gfc.model_id,
+                    "model_name": garch_model.display_name,
+                    "model_version": gfc.model_version,
+                    "horizon_obs": horizon,
+                    "cutoff_index": cutoff_idx,
+                    "cutoff_date": cutoff_date,
+                    "target_date": None,
+                    "cutoff_year": cutoff_date.year,
+                    "split": h_split,
+                    "is_matured": False,
+                    "n_train_obs": int(cutoff_idx),
+                    "reference_price_clp": ref_price,
+                    "pred_return_q10": gfc.pred_return_q10,
+                    "pred_return_q50": gfc.pred_return_q50,
+                    "pred_return_q90": gfc.pred_return_q90,
+                    "pred_price_q10": gfc.pred_price_q10,
+                    "pred_price_q50": gfc.pred_price_q50,
+                    "pred_price_q90": gfc.pred_price_q90,
+                    "crossing_detected": gfc.crossing_detected,
+                    "dist_family": gfc.dist_family,
+                    "dist_df": gfc.dist_df,
+                    "dist_loc": gfc.dist_loc,
+                    "dist_scale": gfc.dist_scale,
+                    "actual_price_clp": float("nan"),
+                    "actual_return": float("nan"),
+                }
+            )
+
+        # 4. LightGBM cuantílico
+        train_indices = np.arange(0, matured_cut_excl)
+        valid_train_idx = train_indices[valid_feature_mask[train_indices]]
+        if cfg.max_train_window_obs > 0 and valid_train_idx.size > cfg.max_train_window_obs:
+            valid_train_idx = valid_train_idx[-cfg.max_train_window_obs :]
+
+        if valid_train_idx.size >= 30 and valid_feature_mask[cutoff_idx]:
+            lgbm_model = LightGBMQuantileModel(config=cfg.lgbm_config)
+            lgbm_model.fit(
+                x_matrix[valid_train_idx],
+                horizon_returns[valid_train_idx],
+                feature_names=ACTIVE_FEATURE_COLUMNS,
+            )
+            lfc = lgbm_model.predict_batch(
+                x_matrix[cutoff_idx : cutoff_idx + 1],
+                np.array([ref_price], dtype=float),
+            )[0]
+            records.append(
+                {
+                    "forecast_id": cfg.forecast_id,
+                    "series_id": cfg.series_id,
+                    "data_version": resolved_data_version,
+                    "model_id": lfc.model_id,
+                    "model_name": LightGBMQuantileModel.display_name,
+                    "model_version": lfc.model_version,
+                    "horizon_obs": horizon,
+                    "cutoff_index": cutoff_idx,
+                    "cutoff_date": cutoff_date,
+                    "target_date": None,
+                    "cutoff_year": cutoff_date.year,
+                    "split": h_split,
+                    "is_matured": False,
+                    "n_train_obs": int(valid_train_idx.size),
+                    "reference_price_clp": ref_price,
+                    "pred_return_q10": lfc.pred_return_q10,
+                    "pred_return_q50": lfc.pred_return_q50,
+                    "pred_return_q90": lfc.pred_return_q90,
+                    "pred_price_q10": lfc.pred_price_q10,
+                    "pred_price_q50": lfc.pred_price_q50,
+                    "pred_price_q90": lfc.pred_price_q90,
+                    "crossing_detected": lfc.crossing_detected,
+                    "dist_family": None,
+                    "dist_df": float("nan"),
+                    "dist_loc": float("nan"),
+                    "dist_scale": float("nan"),
+                    "actual_price_clp": float("nan"),
+                    "actual_return": float("nan"),
+                }
+            )
+
+    latest_forecasts_df = (
+        pd.DataFrame(records).sort_values(["horizon_obs", "model_id"]).reset_index(drop=True)
+        if records
+        else pd.DataFrame()
+    )
+
+    # Clasificadores de shock para el último corte
+    shock_records: list[dict[str, Any]] = []
+    h_shock = cfg.shock_horizon_obs
+    th = cfg.shock_threshold_return
+    shock_first_cutoff = max(cfg.min_warmup_obs, MIN_FEATURE_HISTORY_OBS + 40) + h_shock - 1
+    if n_total > h_shock and cutoff_idx >= shock_first_cutoff and valid_feature_mask[cutoff_idx]:
+        shock_returns = np.log(prices[h_shock:] / prices[:-h_shock])
+        shock_labels = (np.abs(shock_returns) > th).astype(int)
+        matured_end_excl = cutoff_idx - h_shock + 1
+        train_idx = np.arange(0, matured_end_excl)
+        valid_shock_train = train_idx[valid_feature_mask[train_idx]]
+        if cfg.max_train_window_obs > 0 and valid_shock_train.size > cfg.max_train_window_obs:
+            valid_shock_train = valid_shock_train[-cfg.max_train_window_obs :]
+
+        if valid_shock_train.size >= 30:
+            x_tr = x_matrix[valid_shock_train]
+            y_tr = shock_labels[valid_shock_train]
+            x_pred = x_matrix[cutoff_idx : cutoff_idx + 1]
+
+            emp_model = EmpiricalShockRateBaseline(rolling_window_obs=cfg.rolling_window_obs)
+            log_model = LogisticShockClassifier(random_state=cfg.shock_config.random_state)
+            lgbm_shock = LightGBMShockClassifier(horizon_obs=h_shock, config=cfg.shock_config)
+            emp_model.fit(x_tr, y_tr)
+            log_model.fit(x_tr, y_tr)
+            lgbm_shock.fit(x_tr, y_tr)
+
+            probs_by_model: list[tuple[str, str, str, float]] = [
+                (
+                    emp_model.model_id,
+                    emp_model.display_name,
+                    emp_model.model_version,
+                    float(emp_model.predict_proba(x_pred)[0]),
+                ),
+                (
+                    log_model.model_id,
+                    log_model.display_name,
+                    log_model.model_version,
+                    float(log_model.predict_proba(x_pred)[0]),
+                ),
+                (
+                    lgbm_shock.model_id,
+                    lgbm_shock.display_name,
+                    lgbm_shock.model_version,
+                    float(lgbm_shock.predict_proba(x_pred)[0]),
+                ),
+            ]
+            if math.isfinite(garch_shock_prob):
+                probs_by_model.append(
+                    (
+                        "garch_t_volatility",
+                        "GARCH(1,1)-t (prob. analítica de cola)",
+                        "1.0.0",
+                        float(garch_shock_prob),
+                    )
+                )
+
+            shock_split = _assign_split(
+                cutoff_idx=cutoff_idx,
+                target_idx=cutoff_idx + h_shock,
+                dev_end_idx=dev_end_idx,
+            )
+            for model_id, model_name, model_version, prob_val in probs_by_model:
+                if not math.isfinite(prob_val):
+                    continue
+                shock_records.append(
+                    {
+                        "forecast_id": cfg.forecast_id,
+                        "series_id": cfg.series_id,
+                        "data_version": resolved_data_version,
+                        "model_id": model_id,
+                        "model_name": model_name,
+                        "model_version": model_version,
+                        "horizon_obs": h_shock,
+                        "shock_threshold_return": th,
+                        "cutoff_index": cutoff_idx,
+                        "cutoff_date": cutoff_date,
+                        "target_date": None,
+                        "cutoff_year": cutoff_date.year,
+                        "split": shock_split,
+                        "is_matured": False,
+                        "n_train_obs": int(valid_shock_train.size),
+                        "reference_price_clp": ref_price,
+                        "pred_shock_prob": prob_val,
+                        "actual_return": float("nan"),
+                        "actual_shock": -1,
+                    }
+                )
+
+    latest_shock_df = pd.DataFrame(shock_records)
+    return latest_forecasts_df, latest_shock_df

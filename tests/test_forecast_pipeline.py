@@ -10,6 +10,7 @@ import pytest
 
 from radar_dolar.evaluation import (
     ForecastConfig,
+    compute_latest_cutoff_forecasts,
     load_forecast_config,
     run_probabilistic_backtest,
 )
@@ -18,6 +19,7 @@ from radar_dolar.pipelines import (
     HistoryLoadOutcome,
     get_forecasts_with_fallback,
     load_forecast_artifacts,
+    refresh_latest_forecasts_lightweight,
     save_forecast_artifacts,
 )
 
@@ -154,3 +156,70 @@ def test_load_frozen_forecast_toml_config() -> None:
     assert cfg.horizons_obs == (1, 5, 20)
     assert cfg.shock_horizon_obs == 5
     assert cfg.shock_threshold_return == pytest.approx(0.02)
+
+
+def test_lightweight_latest_forecasts_match_full_backtest_and_preserve_history(
+    tmp_path: Path,
+) -> None:
+    df_full = _synthetic_fx_series(220)
+    df_prev = df_full.iloc[:-1].reset_index(drop=True)
+    dev_end = df_prev["observation_date"].iloc[165]
+    cfg = _fast_config(dev_end)
+
+    # 1. Paridad numérica exacta en el último corte frente al backtest completo
+    full_res = run_probabilistic_backtest(df_full, config=cfg, data_version="v_full")
+    light_latest, light_shocks = compute_latest_cutoff_forecasts(
+        df_full,
+        config=cfg,
+        data_version="v_full",
+    )
+    cols = ["horizon_obs", "model_id", "pred_return_q10", "pred_return_q50", "pred_return_q90"]
+    pd.testing.assert_frame_equal(
+        full_res.latest_forecasts_df[cols].reset_index(drop=True),
+        light_latest[cols].reset_index(drop=True),
+        atol=1e-12,
+    )
+    full_last_shocks = (
+        full_res.shock_predictions_df.loc[
+            full_res.shock_predictions_df["cutoff_index"]
+            == full_res.shock_predictions_df["cutoff_index"].max()
+        ]
+        .sort_values("model_id")
+        .reset_index(drop=True)
+    )
+    light_shocks_sorted = light_shocks.sort_values("model_id").reset_index(drop=True)
+    pd.testing.assert_frame_equal(
+        full_last_shocks[["model_id", "pred_shock_prob"]],
+        light_shocks_sorted[["model_id", "pred_shock_prob"]],
+        atol=1e-12,
+    )
+
+    # 2. Refresco diario liviano actualiza latest_forecasts + manifest sin tocar predictions.parquet
+    prev_res = run_probabilistic_backtest(df_prev, config=cfg, data_version="v_prev")
+    artifacts_dir = tmp_path / "forecast_v1"
+    save_forecast_artifacts(prev_res, artifacts_dir=artifacts_dir)
+    preds_path = artifacts_dir / "predictions.parquet"
+    preds_bytes_before = preds_path.read_bytes()
+
+    outcome = refresh_latest_forecasts_lightweight(
+        config=cfg,
+        artifacts_dir=artifacts_dir,
+        history_outcome=HistoryLoadOutcome(
+            df=df_full,
+            metadata={"version": "v_new_day"},
+            mode="live",
+            message="ok",
+        ),
+    )
+    assert outcome.mode == "live"
+    assert outcome.artifacts is not None
+    assert outcome.artifacts.manifest["refresh_mode"] == "daily_light"
+    assert (
+        outcome.artifacts.manifest["latest_cutoff_date"]
+        == df_full["observation_date"].iloc[-1].isoformat()
+    )
+    assert (
+        outcome.artifacts.manifest["backtest_last_full_cutoff_date"]
+        == df_prev["observation_date"].iloc[-1].isoformat()
+    )
+    assert preds_path.read_bytes() == preds_bytes_before

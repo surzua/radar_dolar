@@ -35,6 +35,7 @@ from radar_dolar.pipelines.ingest_bcch import (
     DEFAULT_HISTORY_START_DATE,
     DEFAULT_PROCESSED_DIR,
     DEFAULT_RAW_DIR,
+    HistoryLoadOutcome,
     get_usd_clp_history_with_fallback,
 )
 from radar_dolar.scenarios.conditional_models import (
@@ -310,6 +311,7 @@ def get_scenarios_with_fallback(
     cutoff_hour: int = DEFAULT_CUTOFF_HOUR,
     force_recompute: bool = False,
     allow_live_retrain: bool = True,
+    history_outcome: HistoryLoadOutcome | None = None,
 ) -> ScenariosLoadOutcome:
     """Sirve artefactos precalculados vigentes o ejecuta el pipeline completo de Etapa 6."""
     cfg = config or load_scenarios_config()
@@ -327,7 +329,7 @@ def get_scenarios_with_fallback(
             ),
         )
 
-    history_outcome = get_usd_clp_history_with_fallback(
+    resolved_history = history_outcome or get_usd_clp_history_with_fallback(
         credentials=credentials,
         series_id=cfg.series_id,
         start_date=DEFAULT_HISTORY_START_DATE,
@@ -337,7 +339,7 @@ def get_scenarios_with_fallback(
         cutoff_hour=cutoff_hour,
     )
     panel_outcome = get_exogenous_panel_with_fallback(
-        history_outcome.df,
+        resolved_history.df,
         credentials=credentials,
         copper_series_id=cfg.copper_series_id,
         global_usd_weights=cfg.global_usd_weights_dict,
@@ -426,7 +428,7 @@ def get_scenarios_with_fallback(
                 "No se pudo actualizar el panel exógeno BCCh. Se muestran los últimos artefactos "
                 "precalculados del laboratorio (desactualizados)."
             ),
-            error_detail=panel_outcome.error_detail or history_outcome.error_detail,
+            error_detail=panel_outcome.error_detail or resolved_history.error_detail,
         )
 
     return ScenariosLoadOutcome(
@@ -436,5 +438,5 @@ def get_scenarios_with_fallback(
             "No hay panel exógeno ni artefactos precalculados disponibles para Etapa 6. "
             "Ejecuta `uv run python scripts/run_scenarios.py` con credenciales BCCh configuradas."
         ),
-        error_detail=panel_outcome.error_detail or history_outcome.error_detail,
+        error_detail=panel_outcome.error_detail or resolved_history.error_detail,
     )
