@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "checked_at_utc": "2026-12-12T11:59:34.745449Z",
-  "checked_at_santiago": "2026-12-12T08:59:34.745449-03:00",
+  "checked_at_utc": "2026-12-12T19:36:25.573059Z",
+  "checked_at_santiago": "2026-12-12T16:36:25.573059-03:00",
   "reference_date_santiago": "2026-12-12",
   "overall_status": "healthy",
   "operational_forecasts_enabled": true,
@@ -27,8 +27,8 @@
       "latest_date": "2026-12-11",
       "age_business_days": 0,
       "age_calendar_days": 1,
-      "data_version": "v20261212T115635Z",
-      "generated_at_santiago": "2026-12-12T08:56:35",
+      "data_version": "v20261212T193607Z",
+      "generated_at_santiago": "2026-12-12T16:36:07",
       "max_allowed_business_days": 5,
       "detail": "Último dato `2026-12-11` (0 días hábiles). Parquet local procesado (`data/processed/usd_clp_observed.parquet`)."
     },
@@ -89,13 +89,13 @@
       "label": "Registro prospectivo de extracciones LLM",
       "stage": "Etapa 5",
       "status": "healthy",
-      "latest_date": "2026-12-10",
+      "latest_date": "2026-12-11",
       "age_business_days": null,
       "age_calendar_days": null,
       "data_version": null,
       "generated_at_santiago": null,
       "max_allowed_business_days": null,
-      "detail": "204 extracciones congeladas append-only (SHA-256)."
+      "detail": "207 extracciones congeladas append-only (SHA-256)."
     },
     {
       "component_id": "scenarios_v1",
@@ -107,7 +107,7 @@
       "age_calendar_days": 1,
       "data_version": "v20261212T115643Z",
       "generated_at_santiago": "2026-12-12T08:59:34",
-      "max_allowed_business_days": 5,
+      "max_allowed_business_days": 15,
       "detail": "Corte `2026-12-11` · edad 0 días hábiles."
     },
     {
@@ -128,7 +128,7 @@
   "forecast_ledger_matured": 8,
   "forecast_ledger_pending": 28,
   "forecast_ledger_intact": true,
-  "extractions_ledger_total": 204,
-  "recent_runs_count": 3,
+  "extractions_ledger_total": 207,
+  "recent_runs_count": 4,
   "recent_success_rate_pct": 100.0
 }
