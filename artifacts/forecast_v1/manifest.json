@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "forecast_id": "forecast_v1",
-  "data_version": "v20261212T115528Z",
-  "generated_at_utc": "2026-12-12T11:56:35.418444+00:00",
-  "generated_at_santiago": "2026-12-12T08:56:35.418444-03:00",
+  "data_version": "v20261214T220053Z",
+  "generated_at_utc": "2026-12-14T22:01:00.979092+00:00",
+  "generated_at_santiago": "2026-12-14T19:01:00.979092-03:00",
   "timezone": "America/Santiago",
-  "latest_cutoff_date": "2026-12-11",
-  "latest_reference_price_clp": 1029.09,
+  "latest_cutoff_date": "2026-12-14",
+  "latest_reference_price_clp": 1031.2,
   "config": {
     "forecast_id": "forecast_v1",
     "series_id": "F073.TCO.PRE.Z.D",
@@ -91,5 +91,7 @@
   },
   "total_predictions": 32584,
   "matured_predictions": 32480,
-  "feature_catalog_count": 30
+  "feature_catalog_count": 30,
+  "backtest_last_full_cutoff_date": "2026-12-11",
+  "refresh_mode": "daily_light"
 }
