@@ -22,7 +22,7 @@ uv run --with jupyterlab jupyter lab notebooks/
 Si además cuentas con credenciales propias del BCCh en `.env` y deseas recalcular los artefactos desde cero antes de ejecutar los notebooks:
 
 ```bash
-uv run python scripts/run_ops_pipeline.py --force
+uv run python scripts/run_ops_pipeline.py --mode full --force
 ```
 
 > **Principio de arquitectura:** los notebooks documentan investigación y reproducibilidad; toda lógica reutilizable vive y se testea dentro de `src/radar_dolar/`.

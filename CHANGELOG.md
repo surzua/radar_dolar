@@ -3,6 +3,14 @@
 Todos los cambios relevantes de **Radar de shocks USD/CLP** se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado semántico por etapa del roadmap (`0.<etapa>.<patch>`).
 
+## [0.7.1] — 2026-12-15 · Refresco diario liviano, cron externo y resiliencia operativa
+
+### Agregado y mejorado
+- **Modo de refresco diario liviano (`--mode daily-light`) y backtest semanal (`--mode full`):** lunes a jueves solo actualiza el corte vigente (`latest_forecasts.parquet`, `shock_predictions.parquet`), el *forecast ledger* SHA-256 y la salud operativa sin reescribir Parquets históricos pesados en Git; los viernes ejecuta la corrida completa de torneo, pronósticos y escenarios (`src/radar_dolar/ops/pipeline.py`, `scripts/run_ops_pipeline.py`).
+- **Extracción LLM incremental con caché (`scripts/extract_events.py`, `src/radar_dolar/news/extractors.py`, `src/radar_dolar/news/prospective_ledger.py`):** reutiliza extracciones previas y solo procesa eventos nuevos (`--incremental`, `--max-new-events`, `--request-delay`), protegiendo la cuota gratuita de Gemini.
+- **Disparo externo y respaldo nocturno (`.github/workflows/scheduled_refresh.yml`, `configs/ops_v1.toml`):** trigger principal vía `cron-job.org` → `workflow_dispatch` a las `19:00 America/Santiago` con respaldo automático a las `02:17 UTC` (mar–sáb) y guardia de omisión si la jornada ya está actualizada en Santiago.
+- **Alertas nativas por Telegram y CI con `libgomp1`:** notificación directa ante fallos (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`) junto a GitHub Issues `ops-alert`, instalación explícita de `libgomp1` en `.github/workflows/ci.yml`, ampliación a 103 pruebas automatizadas y sincronización documental.
+
 ## [0.7.0] — 2026-12-10 · Etapa 7: Comunidad y operación
 
 ### Agregado

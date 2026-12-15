@@ -63,9 +63,10 @@ uv run python scripts/ingest_bcch.py
 uv run python scripts/ingest_events.py
 uv run python scripts/run_tournament.py
 uv run python scripts/run_forecasts.py
+uv run python scripts/extract_events.py --incremental --freeze-prospective
 uv run python scripts/run_ablation.py
 uv run python scripts/run_scenarios.py
-uv run python scripts/run_ops_pipeline.py --skip-ingestion --skip-models
+uv run python scripts/run_ops_pipeline.py --mode daily-light --skip-ingestion --skip-models
 
 # 4. Ejecutar la app Streamlit (Etapas 0–7)
 uv run streamlit run app/Home.py
@@ -91,8 +92,8 @@ uv run pre-commit install
 - **Archivo de entrada:** `app/Home.py` en la rama `main`.
 - **Dependencias de sistema:** [packages.txt](packages.txt) declara `libgomp1` para `lightgbm` en Linux.
 - **Artefactos precalculados:** `artifacts/tournament_v1/`, `artifacts/forecast_v1/`, `artifacts/ablation_v1/`, `artifacts/scenarios_v1/`, `artifacts/prospective_ledger/` y `artifacts/ops/` se sirven directamente sin reentrenar modelos ni gastar cuota LLM en cada visita.
-- **Actualización programada:** `.github/workflows/scheduled_refresh.yml` corre lunes a viernes post-corte Santiago (`22:30 UTC`) y abre un Issue etiquetado `ops-alert` si falla algún paso crítico.
-- **Secretos:** configurar `BCCH_TOKEN` (o `BCCH_USER` y `BCCH_PASSWORD`) —y opcionalmente `GEMINI_API_KEY` / `LLM_API_KEY` para recálculos manuales de Etapa 5— en **App settings → Secrets** siguiendo [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example).
+- **Actualización programada:** `.github/workflows/scheduled_refresh.yml` se dispara vía `cron-job.org` (`workflow_dispatch`) a las `19:00 America/Santiago` (lunes–jueves en modo `--mode daily-light` con corte vigente, ledgers SHA-256 y extracción LLM incremental de eventos nuevos; viernes en modo `--mode full` con backtest completo semanal), con respaldo nocturno automático a las `02:17 UTC` (mar–sáb) y alertas ante fallos vía GitHub Issue `ops-alert`, **Telegram** (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`) y webhook opcional.
+- **Secretos:** configurar `BCCH_TOKEN` (o `BCCH_USER` y `BCCH_PASSWORD`) —y opcionalmente `GEMINI_API_KEY` / `LLM_API_KEY` para extracción incremental diaria y recálculos de Etapa 5, además de `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` para alertas— en **App settings → Secrets** o secretos del repositorio siguiendo [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example).
 
 ## Estructura actual
 
@@ -121,11 +122,12 @@ radar_dolar/
 ├── scripts/
 │   ├── ingest_bcch.py        # CLI idempotente de ingesta diaria BCCh
 │   ├── ingest_events.py      # CLI idempotente de ingesta y validación de eventos (Etapa 4)
+│   ├── extract_events.py     # CLI incremental de extracción LLM y ledger prospectivo (Etapa 5)
 │   ├── run_tournament.py     # CLI reproducible del torneo de benchmarks
 │   ├── run_forecasts.py      # CLI reproducible de Etapa 3 (ML cuantílico, GARCH-t y alertas)
 │   ├── run_ablation.py       # CLI reproducible de Etapa 5 (extracción LLM y ablation)
 │   ├── run_scenarios.py      # CLI reproducible de Etapa 6 (exógenas BCCh y modelos condicionales)
-│   └── run_ops_pipeline.py   # CLI operativo unificado de Etapa 7 (ingesta, ledger SHA-256 y salud)
+│   └── run_ops_pipeline.py   # CLI operativo unificado de Etapa 7 (daily-light / full, ledger SHA-256 y salud)
 ├── src/radar_dolar/
 │   ├── config.py             # parámetros base (serie BCCh, zona horaria, corte)
 │   ├── ingestion/            # cliente API BCCh, exógenas y snapshots inmutables
@@ -138,7 +140,7 @@ radar_dolar/
 │   ├── pipelines/            # orquestación idempotente de ingesta, eventos, torneo, pronósticos y escenarios
 │   └── scenarios/            # simulación USD/CLP, soporte 2D y modelos condicionales
 ├── tests/                    # pruebas unitarias, operativas y smoke tests de Streamlit
-├── CHANGELOG.md              # historial estructurado de releases (v0.1.0 → v0.7.0)
+├── CHANGELOG.md              # historial estructurado de releases (v0.1.0 → v0.7.1)
 ├── CONTRIBUTING.md           # guía de contribución y principios anti-leakage
 ├── .env.example              # variables de entorno esperadas (sin secretos)
 ├── pyproject.toml            # dependencias, Ruff y Pytest

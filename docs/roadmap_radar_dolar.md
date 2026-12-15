@@ -1,7 +1,7 @@
 # Radar de shocks USD/CLP: roadmap de producto y desarrollo
 
 **Versión:** 1.0 · 1 de diciembre de 2026  
-**Estado:** Etapas 0–7 implementadas (`v0.7.0`, ver [README.md](../README.md) y [CHANGELOG.md](../CHANGELOG.md)); documento preservado como referencia original de diseño y alcance.  
+**Estado:** Etapas 0–7 implementadas (`v0.7.1`, ver [README.md](../README.md) y [CHANGELOG.md](../CHANGELOG.md)); documento preservado como referencia original de diseño y alcance.  
 **Audiencia:** comunidad de data science de Chile, estudiantes, periodistas y personas interesadas en el dólar.
 
 ## 1. Visión y pregunta central

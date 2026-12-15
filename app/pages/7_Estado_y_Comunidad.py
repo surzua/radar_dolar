@@ -370,7 +370,7 @@ def _render_governance_tab(cfg: OpsConfig) -> None:
     st.subheader("Historial de versiones (CHANGELOG)")
     changelog_path = ROOT_DIR / "CHANGELOG.md"
     if changelog_path.exists():
-        with st.expander("Ver historial completo de releases (v0.1.0 → v0.7.0)", expanded=True):
+        with st.expander("Ver historial completo de releases (v0.1.0 → v0.7.1)", expanded=True):
             st.markdown(changelog_path.read_text(encoding="utf-8"))
     else:
         st.info("No se encontró `CHANGELOG.md` en la raíz del repositorio.")
