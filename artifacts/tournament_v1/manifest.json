@@ -1,9 +1,10 @@
 {
   "schema_version": 1,
   "tournament_id": "tournament_v1",
-  "data_version": "v20261212T115521Z",
-  "generated_at_utc": "2026-12-12T11:55:28.451144+00:00",
-  "generated_at_santiago": "2026-12-12T08:55:28.451144-03:00",
+  "data_version": "v20261218T081553Z",
+  "latest_cutoff_date": "2026-12-18",
+  "generated_at_utc": "2026-12-18T08:16:00.425678+00:00",
+  "generated_at_santiago": "2026-12-18T05:16:00.425678-03:00",
   "timezone": "America/Santiago",
   "config": {
     "tournament_id": "tournament_v1",
@@ -27,6 +28,6 @@
     "5": 5,
     "20": 20
   },
-  "total_predictions": 16292,
-  "matured_predictions": 16240
+  "total_predictions": 16322,
+  "matured_predictions": 16270
 }

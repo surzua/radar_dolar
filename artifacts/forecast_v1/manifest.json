@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "forecast_id": "forecast_v1",
-  "data_version": "v20261217T082725Z",
-  "generated_at_utc": "2026-12-17T08:27:27.681475+00:00",
-  "generated_at_santiago": "2026-12-17T05:27:27.681475-03:00",
+  "data_version": "v20261218T081553Z",
+  "generated_at_utc": "2026-12-18T08:16:53.603001+00:00",
+  "generated_at_santiago": "2026-12-18T05:16:53.603001-03:00",
   "timezone": "America/Santiago",
-  "latest_cutoff_date": "2026-12-17",
-  "latest_reference_price_clp": 1009.79,
+  "latest_cutoff_date": "2026-12-18",
+  "latest_reference_price_clp": 1012.7,
   "config": {
     "forecast_id": "forecast_v1",
     "series_id": "F073.TCO.PRE.Z.D",
@@ -63,22 +63,22 @@
     "by_model": {
       "garch_t_volatility": {
         "crossings_detected": 0,
-        "total_forecasts": 8146,
+        "total_forecasts": 8161,
         "crossing_rate_pct": 0.0
       },
       "lgbm_quantile": {
         "crossings_detected": 35,
-        "total_forecasts": 8146,
-        "crossing_rate_pct": 0.43
+        "total_forecasts": 8161,
+        "crossing_rate_pct": 0.429
       },
       "naive_zero_return": {
         "crossings_detected": 0,
-        "total_forecasts": 8146,
+        "total_forecasts": 8161,
         "crossing_rate_pct": 0.0
       },
       "rolling_median_empirical": {
         "crossings_detected": 0,
-        "total_forecasts": 8146,
+        "total_forecasts": 8161,
         "crossing_rate_pct": 0.0
       }
     }
@@ -89,9 +89,7 @@
     "lgbm_shock_calibrated": 0.225,
     "logistic_shock_calibrated": 0.15
   },
-  "total_predictions": 32584,
-  "matured_predictions": 32480,
-  "feature_catalog_count": 30,
-  "backtest_last_full_cutoff_date": "2026-12-11",
-  "refresh_mode": "daily_light"
+  "total_predictions": 32644,
+  "matured_predictions": 32540,
+  "feature_catalog_count": 30
 }
