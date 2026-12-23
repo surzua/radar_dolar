@@ -1,22 +1,22 @@
 {
   "schema_version": 1,
-  "checked_at_utc": "2026-12-22T22:00:50.691328Z",
-  "checked_at_santiago": "2026-12-22T19:00:50.691328-03:00",
-  "reference_date_santiago": "2026-12-22",
+  "checked_at_utc": "2026-12-23T08:47:41.552954Z",
+  "checked_at_santiago": "2026-12-23T05:47:41.552954-03:00",
+  "reference_date_santiago": "2026-12-23",
   "overall_status": "warning",
   "operational_forecasts_enabled": true,
   "degradation_reason": null,
-  "latest_valid_bcch_date": "2026-12-22",
+  "latest_valid_bcch_date": "2026-12-23",
   "forecast_freshness": {
     "status": "healthy",
-    "latest_cutoff_date": "2026-12-22",
-    "reference_date": "2026-12-22",
+    "latest_cutoff_date": "2026-12-23",
+    "reference_date": "2026-12-23",
     "age_calendar_days": 0,
     "age_business_days": 0,
     "warning_age_business_days": 2,
     "max_age_business_days": 5,
     "operational_forecasts_enabled": true,
-    "reason": "Datos vigentes al corte 2026-12-22 (0 días hábiles de antigüedad; dentro del límite de 5 días hábiles)."
+    "reason": "Datos vigentes al corte 2026-12-23 (0 días hábiles de antigüedad; dentro del límite de 5 días hábiles)."
   },
   "components": [
     {
@@ -24,13 +24,13 @@
       "label": "Serie oficial BCCh (F073.TCO.PRE.Z.D)",
       "stage": "Etapas 0–1",
       "status": "healthy",
-      "latest_date": "2026-12-22",
+      "latest_date": "2026-12-23",
       "age_business_days": 0,
       "age_calendar_days": 0,
-      "data_version": "v20261222T220044Z",
-      "generated_at_santiago": "2026-12-22T19:00:44",
+      "data_version": "v20261223T084739Z",
+      "generated_at_santiago": "2026-12-23T05:47:39",
       "max_allowed_business_days": 5,
-      "detail": "Último dato `2026-12-22` (0 días hábiles). Parquet local procesado (`data/processed/usd_clp_observed.parquet`)."
+      "detail": "Último dato `2026-12-23` (0 días hábiles). Parquet local procesado (`data/processed/usd_clp_observed.parquet`)."
     },
     {
       "component_id": "tournament_v1",
@@ -38,32 +38,32 @@
       "stage": "Etapa 2",
       "status": "healthy",
       "latest_date": "2026-12-18",
-      "age_business_days": 2,
-      "age_calendar_days": 4,
+      "age_business_days": 3,
+      "age_calendar_days": 5,
       "data_version": "v20261218T081553Z",
       "generated_at_santiago": "2026-12-18T05:16:00",
       "max_allowed_business_days": 15,
-      "detail": "Corte `2026-12-18` · edad 2 días hábiles."
+      "detail": "Corte `2026-12-18` · edad 3 días hábiles."
     },
     {
       "component_id": "forecast_v1",
       "label": "Pronósticos probabilísticos y alertas",
       "stage": "Etapa 3",
       "status": "healthy",
-      "latest_date": "2026-12-22",
+      "latest_date": "2026-12-23",
       "age_business_days": 0,
       "age_calendar_days": 0,
-      "data_version": "v20261222T085450Z",
-      "generated_at_santiago": "2026-12-22T05:54:57",
+      "data_version": "v20261223T084739Z",
+      "generated_at_santiago": "2026-12-23T05:47:41",
       "max_allowed_business_days": 5,
-      "detail": "Corte `2026-12-22` · edad 0 días hábiles."
+      "detail": "Corte `2026-12-23` · edad 0 días hábiles."
     },
     {
       "component_id": "events_corpus",
       "label": "Corpus curado de eventos institucionales",
       "stage": "Etapa 4",
       "status": "healthy",
-      "latest_date": "2026-12-22",
+      "latest_date": "2026-12-23",
       "age_business_days": 0,
       "age_calendar_days": 0,
       "data_version": null,
@@ -77,12 +77,12 @@
       "stage": "Etapa 5",
       "status": "warning",
       "latest_date": "2026-12-10",
-      "age_business_days": 8,
-      "age_calendar_days": 12,
+      "age_business_days": 9,
+      "age_calendar_days": 13,
       "data_version": "v20261210T235324Z",
       "generated_at_santiago": "2026-12-10T20:58:54",
       "max_allowed_business_days": 15,
-      "detail": "Corte `2026-12-10` · edad 8 días hábiles."
+      "detail": "Corte `2026-12-10` · edad 9 días hábiles."
     },
     {
       "component_id": "extractions_ledger",
@@ -103,30 +103,30 @@
       "stage": "Etapa 6",
       "status": "healthy",
       "latest_date": "2026-12-18",
-      "age_business_days": 2,
-      "age_calendar_days": 4,
+      "age_business_days": 3,
+      "age_calendar_days": 5,
       "data_version": "v20261218T081653Z",
       "generated_at_santiago": "2026-12-18T05:19:08",
       "max_allowed_business_days": 15,
-      "detail": "Corte `2026-12-18` · edad 2 días hábiles."
+      "detail": "Corte `2026-12-18` · edad 3 días hábiles."
     },
     {
       "component_id": "forecast_ledger",
       "label": "Registro prospectivo de pronósticos (SHA-256)",
       "stage": "Etapa 7",
       "status": "healthy",
-      "latest_date": "2026-12-22",
+      "latest_date": "2026-12-23",
       "age_business_days": 0,
       "age_calendar_days": 0,
       "data_version": null,
       "generated_at_santiago": null,
       "max_allowed_business_days": 5,
-      "detail": "120 emisiones congeladas (56 maduradas, 64 pendientes) · integridad SHA-256: OK."
+      "detail": "132 emisiones congeladas (64 maduradas, 68 pendientes) · integridad SHA-256: OK."
     }
   ],
-  "forecast_ledger_total": 120,
-  "forecast_ledger_matured": 56,
-  "forecast_ledger_pending": 64,
+  "forecast_ledger_total": 132,
+  "forecast_ledger_matured": 64,
+  "forecast_ledger_pending": 68,
   "forecast_ledger_intact": true,
   "extractions_ledger_total": 211,
   "recent_runs_count": 14,
