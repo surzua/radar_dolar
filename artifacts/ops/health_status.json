@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "checked_at_utc": "2026-12-24T08:51:59.499837Z",
-  "checked_at_santiago": "2026-12-24T05:51:59.499837-03:00",
+  "checked_at_utc": "2026-12-24T22:00:49.153937Z",
+  "checked_at_santiago": "2026-12-24T19:00:49.153937-03:00",
   "reference_date_santiago": "2026-12-24",
   "overall_status": "warning",
   "operational_forecasts_enabled": true,
@@ -27,8 +27,8 @@
       "latest_date": "2026-12-24",
       "age_business_days": 0,
       "age_calendar_days": 0,
-      "data_version": "v20261224T085152Z",
-      "generated_at_santiago": "2026-12-24T05:51:52",
+      "data_version": "v20261224T220044Z",
+      "generated_at_santiago": "2026-12-24T19:00:44",
       "max_allowed_business_days": 5,
       "detail": "Último dato `2026-12-24` (0 días hábiles). Parquet local procesado (`data/processed/usd_clp_observed.parquet`)."
     },
