@@ -1,28 +1,28 @@
 {
   "schema_version": 1,
   "scenarios_id": "scenarios_v1",
-  "data_version": "v20261218T081653Z",
-  "generated_at_utc": "2026-12-18T08:19:08.770107+00:00",
-  "generated_at_santiago": "2026-12-18T05:19:08.770107-03:00",
+  "data_version": "v20261225T090024Z",
+  "generated_at_utc": "2026-12-25T09:02:29.969523+00:00",
+  "generated_at_santiago": "2026-12-25T06:02:29.969523-03:00",
   "timezone": "America/Santiago",
-  "latest_cutoff_date": "2026-12-18",
-  "latest_reference_price_clp": 1012.7,
-  "latest_reference_copper_usd_lb": 5.245,
-  "latest_reference_global_usd_index": 118.07741053332575,
+  "latest_cutoff_date": "2026-12-24",
+  "latest_reference_price_clp": 1017.05,
+  "latest_reference_copper_usd_lb": 5.3932,
+  "latest_reference_global_usd_index": 118.28504837597313,
   "recommended_model_by_horizon": {
     "1": "conditional_linear_qr",
     "5": "conditional_linear_qr",
     "20": "conditional_linear_qr"
   },
   "n_train_obs_by_horizon": {
-    "1": 2918,
-    "5": 2914,
-    "20": 2899
+    "1": 2922,
+    "5": 2918,
+    "20": 2903
   },
   "trained_through_target_date_by_horizon": {
-    "1": "2026-12-18",
-    "5": "2026-12-18",
-    "20": "2026-12-18"
+    "1": "2026-12-24",
+    "5": "2026-12-24",
+    "20": "2026-12-24"
   },
   "sources": {
     "usd_clp": "F073.TCO.PRE.Z.D",
@@ -39,8 +39,8 @@
       "CHF": 0.036
     },
     "alignment": {
-      "input_usd_clp_rows": 2980,
-      "aligned_rows": 2980,
+      "input_usd_clp_rows": 2984,
+      "aligned_rows": 2984,
       "dropped_pre_overlap": 0,
       "dropped_stale_lag": 0,
       "copper_exact_match_pct": 100.0,
@@ -48,7 +48,7 @@
       "max_copper_lag_days": 0,
       "max_global_usd_lag_days": 0,
       "min_date": "2015-01-02",
-      "max_date": "2026-12-18"
+      "max_date": "2026-12-24"
     }
   },
   "config": {
@@ -116,27 +116,27 @@
     "correction_method": "Reordenamiento monótono (quantile rearrangement, Chernozhukov et al., 2010)",
     "by_model": {
       "conditional_lgbm_qr": {
-        "total_forecasts": 8158,
+        "total_forecasts": 8170,
         "crossings_detected": 16,
-        "crossing_rate_pct": 0.19612650159352782
+        "crossing_rate_pct": 0.19583843329253367
       },
       "conditional_linear_qr": {
-        "total_forecasts": 8158,
+        "total_forecasts": 8170,
         "crossings_detected": 61,
-        "crossing_rate_pct": 0.7477322873253248
+        "crossing_rate_pct": 0.7466340269277846
       },
       "exogenous_lagged_lgbm": {
-        "total_forecasts": 8158,
+        "total_forecasts": 8170,
         "crossings_detected": 20,
-        "crossing_rate_pct": 0.24515812699190978
+        "crossing_rate_pct": 0.24479804161566704
       },
       "unconditional_rw": {
-        "total_forecasts": 8158,
+        "total_forecasts": 8170,
         "crossings_detected": 0,
         "crossing_rate_pct": 0.0
       }
     }
   },
-  "total_historical_episodes": 8731,
+  "total_historical_episodes": 8743,
   "conditional_retrospective_note": "Evaluación condicional retrospectiva (escenario ex post): mide qué tan bien calibrada está la distribución condicional del USD/CLP cuando se conocen las variaciones efectivas de cobre y dólar global en [t, t+h]. No constituye un pronóstico operativo ex ante."
 }
