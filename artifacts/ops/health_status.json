@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "checked_at_utc": "2026-12-30T09:21:14.188527Z",
-  "checked_at_santiago": "2026-12-30T06:21:14.188527-03:00",
+  "checked_at_utc": "2026-12-30T22:00:58.603023Z",
+  "checked_at_santiago": "2026-12-30T19:00:58.603023-03:00",
   "reference_date_santiago": "2026-12-30",
   "overall_status": "warning",
   "operational_forecasts_enabled": true,
@@ -27,8 +27,8 @@
       "latest_date": "2026-12-30",
       "age_business_days": 0,
       "age_calendar_days": 0,
-      "data_version": "v20261230T092111Z",
-      "generated_at_santiago": "2026-12-30T06:21:11",
+      "data_version": "v20261230T220046Z",
+      "generated_at_santiago": "2026-12-30T19:00:46",
       "max_allowed_business_days": 5,
       "detail": "Último dato `2026-12-30` (0 días hábiles). Parquet local procesado (`data/processed/usd_clp_observed.parquet`)."
     },
@@ -89,13 +89,13 @@
       "label": "Registro prospectivo de extracciones LLM",
       "stage": "Etapa 5",
       "status": "healthy",
-      "latest_date": "2026-12-18",
+      "latest_date": "2026-12-30",
       "age_business_days": null,
       "age_calendar_days": null,
       "data_version": null,
       "generated_at_santiago": null,
       "max_allowed_business_days": null,
-      "detail": "211 extracciones congeladas append-only (SHA-256)."
+      "detail": "212 extracciones congeladas append-only (SHA-256)."
     },
     {
       "component_id": "scenarios_v1",
@@ -128,7 +128,7 @@
   "forecast_ledger_matured": 96,
   "forecast_ledger_pending": 84,
   "forecast_ledger_intact": true,
-  "extractions_ledger_total": 211,
+  "extractions_ledger_total": 212,
   "recent_runs_count": 14,
   "recent_success_rate_pct": 100.0
 }
